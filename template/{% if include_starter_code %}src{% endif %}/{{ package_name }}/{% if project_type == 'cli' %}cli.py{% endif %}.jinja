@@ -1,0 +1,45 @@
+"""Command-line interface for {{ project_name }}."""
+
+import argparse
+import sys
+
+from {{ package_name }}.core import InvalidInputError, normalize_slug
+
+__all__ = ["build_parser", "main"]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Create the argument parser for the CLI entrypoint.
+
+    Returns:
+        Configured argument parser instance.
+    """
+    parser = argparse.ArgumentParser(
+        prog="{{ project_name }}",
+        description="{{ project_description }}",
+    )
+    parser.add_argument("text", help="Input string to normalize into a slug.")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Execute the {{ project_name }} command-line interface.
+
+    Args:
+        argv: Optional argument list; defaults to ``sys.argv[1:]``.
+
+    Returns:
+        Zero on success, or ``2`` when the input cannot form a valid slug.
+    """
+    args = build_parser().parse_args(argv)
+    try:
+        slug = normalize_slug(args.text)
+    except InvalidInputError:
+        sys.stderr.write("error: input must contain at least one ASCII alphanumeric character\n")
+        return 2
+    sys.stdout.write(f"{slug}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,17 @@
+security:python:
+  extends: .python-nix-base
+  stage: security
+  needs:
+    - lint:python
+  script:
+    - nix develop --command ./scripts/verify-python.sh --security
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - ruff-security.sarif
+      - trivy-python.sarif
+      - uv-audit.sarif
+      - sbom-python.cdx.json
+    reports:
+      cyclonedx: sbom-python.cdx.json

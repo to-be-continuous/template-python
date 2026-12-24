@@ -1,0 +1,106 @@
+_subdirectory: template
+_templates_suffix: .jinja
+_answers_file: .copier-answers.python.yml
+
+project_type:
+  type: str
+  choices:
+    - package
+    - cli
+    - app
+  default: package
+  help: Python project layout (package, cli, or app)
+
+project_name:
+  type: str
+  help: Project name (lowercase, digits, hyphen, or underscore; matches template-base)
+  validator: "{% if not (project_name | regex_search('^[a-z][a-z0-9_-]*$')) %}Use only [a-z0-9_-] starting with a letter.{% endif %}"
+
+package_name:
+  type: str
+  default: "{{ project_name | replace('-', '_') }}"
+  help: Python import package name under src/ (snake_case)
+  validator: "{% if not (package_name | regex_search('^[a-z][a-z0-9_]*$')) %}Use only [a-z0-9_] starting with a letter.{% endif %}"
+
+project_description:
+  type: str
+  default: Strict modern Python project
+  help: Short project description (pyproject.toml, README.md, flake.nix)
+
+author:
+  type: str
+  default: Pythonpoison48
+  help: Author or maintainer name
+
+license:
+  type: str
+  default: MIT
+  help: SPDX license identifier
+
+default_branch:
+  type: str
+  default: main
+  help: Default Git branch for CI rules
+
+python_version:
+  type: str
+  choices:
+    - "3.13"
+    - "3.14"
+  default: "3.13"
+  help: Target Python interpreter version (pinned via Nix)
+
+type_checker:
+  type: str
+  choices:
+    - ty
+    - pyrefly
+  default: ty
+  help: Primary fast static type checker (paired with mypy --strict)
+
+min_coverage:
+  type: int
+  default: 90
+  help: Minimum required branch test coverage percentage (0-100)
+  validator: "{% if min_coverage < 0 or min_coverage > 100 %}min_coverage must be between 0 and 100.{% endif %}"
+
+include_starter_code:
+  type: bool
+  default: true
+  help: Generate starter src/ and tests/ files (set false when overlaying a child framework template)
+
+ci_provider:
+  type: str
+  choices:
+    - both
+    - github
+    - gitlab
+    - none
+  default: both
+  help: CI/CD platform configuration to generate
+
+binary_cache:
+  type: str
+  choices:
+    - cachix
+    - attic
+    - harmonia
+    - niks3
+    - none
+  default: cachix
+  help: External Nix binary cache configured in CI
+
+_message_after_copy: |
+  Strict Python {{ python_version }} harness ({{ project_type }}, {{ type_checker }} + mypy) initialized for {{ project_name }}.
+  Next steps:
+    1. If not already applied, overlay template-base first with:
+         lint_command="./scripts/verify-python.sh --lint"
+         test_command="./scripts/verify-python.sh --unit"
+    2. Initialize Git and generate lockfiles:
+         git init && git add . && nix flake update
+         nix develop --command uv lock
+         nix develop --command uv sync --frozen
+    3. Install Git hooks:
+         nix develop --command lefthook install
+    4. Run all quality gates:
+         nix develop --command ./scripts/verify-python.sh --all

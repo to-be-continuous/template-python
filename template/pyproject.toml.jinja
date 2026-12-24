@@ -1,0 +1,181 @@
+{%- if project_type in ['package', 'cli'] and include_starter_code -%}
+[build-system]
+requires = ["uv_build>=0.9.15"]
+build-backend = "uv_build"
+
+{% endif -%}
+[project]
+name = "{{ project_name }}"
+version = "0.1.0"
+description = "{{ project_description }}"
+readme = "README.md"
+license = "{{ license }}"
+authors = [{ name = "{{ author }}" }]
+requires-python = ">={{ python_version }}"
+dependencies = []
+{%- if project_type == 'cli' and include_starter_code %}
+
+[project.scripts]
+{{ project_name }} = "{{ package_name }}.cli:main"
+{%- endif %}
+
+[dependency-groups]
+lint = ["complexipy>=4.0", "import-linter>=2.3", "mypy>=2.0"]
+test = [
+  "beartype>=0.20",
+  "hypothesis>=6.120",
+  "pytest>=8.3",
+  "pytest-beartype>=0.2",
+  "pytest-cov>=6.0",
+  "pytest-mock>=3.14",
+  "pytest-randomly>=3.15",
+  "pytest-timeout>=2.3",
+  "pytest-xdist>=3.6",
+  "syrupy>=4.8",
+]
+deep = ["crosshair-tool>=0.0.85", "icontract>=2.7", "mutmut>=3.2"]
+dev = [{ include-group = "lint" }, { include-group = "test" }]
+
+[tool.uv]
+python-downloads = "never"
+{%- if project_type == 'app' or not include_starter_code %}
+package = false
+{%- else %}
+
+[tool.uv.build-backend]
+module-name = "{{ package_name }}"
+module-root = "src"
+{%- endif %}
+
+[tool.ruff]
+target-version = "py{{ python_version | replace('.', '') }}"
+line-length = 100
+src = ["src", "tests"]
+extend-exclude = ["mutants"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  # Rules that conflict with ruff format.
+  "COM812",
+  "COM819",
+  "D206",
+  "D300",
+  "E111",
+  "E114",
+  "E117",
+  "ISC001",
+  "Q000",
+  "Q001",
+  "Q002",
+  "Q003",
+  "Q004",
+  "W191",
+  # Keep Google docstring convention (D211 + D212).
+  "D203",
+  "D213",
+  # Project-level LICENSE file suffices; do not require per-file copyright headers.
+  "CPY001",
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+  "D",       # Skip docstring requirements in tests.
+  "INP001",  # Tests directory intentionally omits __init__.py.
+  "PLR2004", # Allow literal test values.
+  "S101",    # Allow pytest assert statements.
+]
+{%- if type_checker == 'ty' %}
+
+[tool.ty.environment]
+python-version = "{{ python_version }}"
+
+[tool.ty.src]
+exclude = ["mutants"]
+
+[tool.ty.rules]
+import-not-found = "error"
+unresolved-reference = "error"
+invalid-argument-type = "error"
+invalid-explicit-return = "error"
+{%- else %}
+
+[tool.pyrefly]
+python-version = "{{ python_version }}"
+project-includes = ["src", "tests"]
+project-excludes = ["mutants/**"]
+search-path = ["src"]
+{%- endif %}
+
+[tool.mypy]
+python_version = "{{ python_version }}"
+strict = true
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+mypy_path = ["src"]
+exclude = ["^mutants/"]
+
+[tool.deptry]
+pep621_dev_dependency_groups = ["dev", "lint", "test", "deep"]
+known_first_party = ["{{ package_name }}"]
+extend_exclude = ["mutants"]
+
+[tool.importlinter]
+root_package = "{{ package_name }}"
+include_external_packages = true
+{%- if include_starter_code %}
+
+[[tool.importlinter.contracts]]
+name = "Keep core module pure"
+type = "forbidden"
+source_modules = ["{{ package_name }}.core"]
+forbidden_modules = ["subprocess", "pickle"]
+{%- if project_type == 'cli' %}
+
+[[tool.importlinter.contracts]]
+name = "Keep core independent from CLI"
+type = "forbidden"
+source_modules = ["{{ package_name }}.core"]
+forbidden_modules = ["{{ package_name }}.cli"]
+{%- endif %}
+{%- endif %}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+{%- if project_type == 'app' or not include_starter_code %}
+pythonpath = ["src"]
+{%- endif %}
+addopts = ["--strict-markers", "--strict-config", "--timeout=30"]
+filterwarnings = ["error"]
+markers = ["slow: mark long-running property or integration tests."]
+
+[tool.coverage.run]
+{%- if python_version == '3.14' %}
+core = "sysmon"
+{%- endif %}
+branch = true
+source = ["src/{{ package_name }}"]
+
+[tool.coverage.report]
+fail_under = {{ min_coverage }}
+show_missing = true
+exclude_lines = [
+  "pragma: no cover",
+  "if TYPE_CHECKING:",
+  "if __name__ == .__main__.:",
+  "raise NotImplementedError",
+  "@overload",
+]
+
+[tool.mutmut]
+source_paths = ["src/{{ package_name }}"]
+pytest_add_cli_args_test_selection = ["tests"]

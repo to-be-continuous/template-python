@@ -1,0 +1,32 @@
+import re
+
+from hypothesis import given
+from hypothesis import strategies as st
+
+from {{ package_name }}.core import clamp_ratio, normalize_slug
+
+SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+@given(st.floats(allow_nan=False))
+def test_clamp_ratio_is_bounded_and_idempotent(value: float) -> None:
+    clamped = clamp_ratio(value)
+    assert 0.0 <= clamped <= 1.0
+    assert clamp_ratio(clamped) == clamped
+
+
+@given(st.floats(allow_nan=False), st.floats(allow_nan=False))
+def test_clamp_ratio_is_monotonic(left: float, right: float) -> None:
+    if left <= right:
+        assert clamp_ratio(left) <= clamp_ratio(right)
+
+
+@given(
+    st.text(min_size=1).filter(
+        lambda text: any(ch.isascii() and ch.isalnum() for ch in text),
+    ),
+)
+def test_normalize_slug_invariants(raw: str) -> None:
+    slug = normalize_slug(raw)
+    assert SLUG_PATTERN.match(slug) is not None
+    assert normalize_slug(slug) == slug

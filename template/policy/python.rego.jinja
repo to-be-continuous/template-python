@@ -1,0 +1,69 @@
+package main
+
+import rego.v1
+
+# 1. Require modern Python version constraint (>=3.13 or >=3.14).
+deny contains msg if {
+	not input.project["requires-python"]
+	msg := "pyproject.toml must declare project.requires-python."
+}
+
+deny contains msg if {
+	req := input.project["requires-python"]
+	not startswith(req, ">=3.13")
+	not startswith(req, ">=3.14")
+	msg := sprintf("project.requires-python must target Python >=3.13 or >=3.14 (found '%s').", [req])
+}
+
+# 2. Require PEP 735 dependency groups for structured verification layers.
+required_groups := {"lint", "test", "deep", "dev"}
+
+deny contains msg if {
+	some group in required_groups
+	not input["dependency-groups"][group]
+	msg := sprintf("pyproject.toml must declare PEP 735 dependency group '%s'.", [group])
+}
+
+# 3. Require uv to use the Nix-pinned Python interpreter without external downloads.
+deny contains msg if {
+	input.tool.uv["python-downloads"] != "never"
+	msg := "tool.uv.python-downloads must be set to 'never' for Nix reproducibility."
+}
+
+# 4. Require Ruff ALL rule baseline and forbid disabling the entire security group.
+deny contains msg if {
+	not "ALL" in input.tool.ruff.lint.select
+	msg := "tool.ruff.lint.select must include 'ALL'."
+}
+
+deny contains msg if {
+	some ignored in input.tool.ruff.lint.ignore
+	ignored == "S"
+	msg := "tool.ruff.lint.ignore must not disable the entire 'S' security rule group."
+}
+
+# 5. Enforce mypy strict mode.
+deny contains msg if {
+	input.tool.mypy.strict != true
+	msg := "tool.mypy.strict must be set to true."
+}
+
+# 6. Enforce branch coverage and minimum coverage threshold.
+deny contains msg if {
+	input.tool.coverage.run.branch != true
+	msg := "tool.coverage.run.branch must be set to true."
+}
+
+deny contains msg if {
+	input.tool.coverage.report.fail_under < {{ min_coverage }}
+	msg := sprintf("tool.coverage.report.fail_under must be >= {{ min_coverage }} (found %v).", [input.tool.coverage.report.fail_under])
+}
+
+# 7. When a build-system is declared, require modern uv_build or hatchling backend.
+allowed_backends := {"uv_build", "hatchling"}
+
+deny contains msg if {
+	backend := input["build-system"]["build-backend"]
+	not backend in allowed_backends
+	msg := sprintf("build-system.build-backend must be uv_build or hatchling (found '%s').", [backend])
+}

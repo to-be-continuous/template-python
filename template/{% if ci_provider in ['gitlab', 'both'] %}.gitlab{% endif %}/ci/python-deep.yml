@@ -1,0 +1,8 @@
+deep:python:
+  extends: .python-nix-base
+  stage: deep
+  needs:
+    - unit:python
+  script:
+    - nix develop --command uv sync --frozen --all-groups
+    - nix develop --command ./scripts/verify-python.sh --deep

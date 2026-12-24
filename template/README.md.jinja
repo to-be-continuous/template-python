@@ -1,0 +1,22 @@
+# {{ project_name }}
+
+{{ project_description }}
+
+## Quickstart (Nix + uv)
+
+```bash
+git init && git add .
+nix flake update
+nix develop --command uv lock
+nix develop --command uv sync --frozen
+nix develop --command ./scripts/verify-python.sh --lint
+nix develop --command ./scripts/verify-python.sh --unit
+```
+
+## Quality Gates
+
+- `./scripts/verify-python.sh --lint` — Nix/Shell/YAML/CI checks, `uv lock --check`, `ruff check`, `{{ type_checker }}`, `mypy --strict`, `deptry`, `vulture`, `import-linter`, `complexipy`, and `scripts/verify.d/lint/*.sh`.
+- `./scripts/verify-python.sh --unit` — `pytest` with branch coverage (`>= {{ min_coverage }}%`{% if python_version == '3.14' %}, `sysmon`{% endif %}), `pytest-randomly`, `pytest-timeout`, `pytest-beartype`, fast Hypothesis PBT, and `scripts/verify.d/unit/*.sh`.
+- `./scripts/verify-python.sh --security` — `ruff --select S` (SARIF), Semgrep (`policy/semgrep-*.yml`), Conftest OPA (`policy/*.rego`), Trivy CycloneDX SBOM and CVE scan (SARIF), `uv audit --locked`, and `scripts/verify.d/security/*.sh`.
+- `./scripts/verify-python.sh --deep` — Hypothesis `ci` profile, CrossHair symbolic verification, Mutmut mutation testing (when configured), and `scripts/verify.d/deep/*.sh`.
+- `./scripts/verify-python.sh --all` — Run every gate in order.

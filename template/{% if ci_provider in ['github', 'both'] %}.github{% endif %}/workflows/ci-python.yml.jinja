@@ -1,0 +1,48 @@
+name: Python CI
+
+on:
+  pull_request: {}
+  push:
+    branches:
+      - "{{ default_branch }}"
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: {% raw %}${{ github.workflow }}-${{ github.ref }}{% endraw %}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Static Analysis, Types, and Policy
+    permissions:
+      contents: read
+    uses: ./.github/workflows/lint-python.yml
+
+  unit:
+    name: Unit, Runtime Type, and Property Tests
+    needs:
+      - lint
+    permissions:
+      contents: read
+    uses: ./.github/workflows/unit-python.yml
+
+  security:
+    name: SAST, OPA Policy, SBOM, and CVE Scan
+    needs:
+      - lint
+    permissions:
+      contents: read
+      security-events: write  # Upload Ruff, Trivy, and uv audit SARIF reports
+    uses: ./.github/workflows/security-python.yml
+
+  deep:
+    name: Deep PBT, Symbolic Verification, and Mutation Tests
+    needs:
+      - unit
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deep-python.yml

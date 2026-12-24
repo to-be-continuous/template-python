@@ -1,0 +1,61 @@
+"""Core domain helpers for {{ project_name }}."""
+
+import math
+
+
+class InvalidInputError(ValueError):
+    """Raised when an input value violates domain preconditions."""
+
+
+def clamp_ratio(value: float) -> float:
+    """Clamp a finite floating-point number into the unit interval [0.0, 1.0].
+
+    Args:
+        value: Finite floating-point number to bound.
+
+    Returns:
+        Value clamped to the closed interval [0.0, 1.0].
+
+    Raises:
+        InvalidInputError: If ``value`` is NaN.
+
+    raises: InvalidInputError
+    post: 0.0 <= __return__ <= 1.0
+    """
+    if math.isnan(value):
+        raise InvalidInputError
+    if value <= 0.0:
+        return 0.0
+    if value >= 1.0:
+        return 1.0
+    return value
+
+
+def normalize_slug(raw: str) -> str:
+    """Convert arbitrary text into a lowercase ASCII hyphen-separated slug.
+
+    Args:
+        raw: Input text to normalize.
+
+    Returns:
+        Non-empty lowercase ASCII slug containing only ``[a-z0-9-]``.
+
+    Raises:
+        InvalidInputError: If the input contains no ASCII alphanumeric characters.
+
+    raises: InvalidInputError
+    post: len(__return__) > 0
+    """
+    parts: list[str] = []
+    in_separator = True
+    for char in raw.lower():
+        if char.isascii() and char.isalnum():
+            parts.append(char)
+            in_separator = False
+        elif not in_separator:
+            parts.append("-")
+            in_separator = True
+    slug = "".join(parts).strip("-")
+    if not slug:
+        raise InvalidInputError
+    return slug

@@ -1,0 +1,71 @@
+import math
+
+import pytest
+
+from {{ package_name }} import InvalidInputError, __version__, clamp_ratio, normalize_slug
+{%- if project_type == 'cli' %}
+from {{ package_name }}.cli import main as cli_main
+{%- endif %}
+
+
+def test_version_is_non_empty() -> None:
+    assert __version__ == "0.1.0"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (-10.0, 0.0),
+        (-0.0001, 0.0),
+        (0.0, 0.0),
+        (0.25, 0.25),
+        (1.0, 1.0),
+        (1.0001, 1.0),
+        (42.0, 1.0),
+    ],
+)
+def test_clamp_ratio_bounds(raw: float, expected: float) -> None:
+    assert clamp_ratio(raw) == expected
+
+
+def test_clamp_ratio_rejects_nan() -> None:
+    with pytest.raises(InvalidInputError):
+        clamp_ratio(math.nan)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Hello, World!", "hello-world"),
+        ("  Multiple   Spaces & Symbols!! ", "multiple-spaces-symbols"),
+        ("Python_3.13", "python-3-13"),
+        ("already-clean-123", "already-clean-123"),
+        ("---leading---and---trailing---", "leading-and-trailing"),
+    ],
+)
+def test_normalize_slug_valid(raw: str, expected: str) -> None:
+    assert normalize_slug(raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["", "   ", "---", "!!!", "éàü"])
+def test_normalize_slug_rejects_empty_result(raw: str) -> None:
+    with pytest.raises(InvalidInputError):
+        normalize_slug(raw)
+{%- if project_type == 'cli' %}
+
+
+def test_cli_outputs_normalized_slug(capsys: pytest.CaptureFixture[str]) -> None:
+    exit_code = cli_main(["Hello, CLI World!"])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert captured.out == "hello-cli-world\n"
+    assert captured.err == ""
+
+
+def test_cli_returns_nonzero_on_invalid_input(capsys: pytest.CaptureFixture[str]) -> None:
+    exit_code = cli_main(["!!!"])
+    captured = capsys.readouterr()
+    assert exit_code == 2
+    assert captured.out == ""
+    assert "error:" in captured.err
+{%- endif %}

@@ -1,0 +1,7 @@
+unit:python:
+  extends: .python-nix-base
+  stage: unit
+  needs:
+    - lint:python
+  script:
+    - nix develop --command ./scripts/verify-python.sh --unit

@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export NIX_ABORT_ON_WARN=true
+MODE="${1:---lint}"
+
+run_quiet() {
+  local label="$1"
+  shift
+  local out
+  if ! out="$("$@" 2>&1)"; then
+    echo "FAIL [$label]: $*"
+    echo "$out"
+    return 1
+  fi
+  echo "PASS [$label]"
+}
+
+{% raw %}run_shellcheck() {
+  shopt -s globstar nullglob
+  local files=(scripts/**/*.sh .githooks/*)
+  if ((${#files[@]} > 0)); then
+    shellcheck --severity=style "${files[@]}"
+  fi
+}
+
+run_gitlab_schema() {
+  shopt -s nullglob
+  local files=()
+  if [[ -f .gitlab-ci.yml ]]; then
+    files+=(.gitlab-ci.yml)
+  fi
+  files+=(.gitlab/ci/*.yml)
+  if ((${#files[@]} > 0)); then
+    check-jsonschema --builtin-schema gitlab-ci "${files[@]}"
+  fi
+}
+
+run_mypy() {
+  local targets=()
+  if [[ -d src ]]; then
+    targets+=(src)
+  fi
+  if [[ -d tests ]]; then
+    targets+=(tests)
+  fi
+  if ((${#targets[@]} > 0)); then
+    uv run --no-sync mypy "${targets[@]}"
+  fi
+}
+
+run_semgrep() {
+  shopt -s nullglob
+  local configs=(policy/semgrep-*.yml)
+  local args=()
+  local cfg
+  for cfg in "${configs[@]}"; do
+    args+=(--config "$cfg")
+  done
+  if ((${#args[@]} > 0)); then
+    SEMGREP_SEND_METRICS=off semgrep "${args[@]}" --metrics=off --error --quiet \
+      --exclude .venv --exclude .direnv --exclude mutants .
+  fi
+}
+
+run_conftest() {
+  shopt -s nullglob
+  local policies=(policy/*.rego)
+  if ((${#policies[@]} > 0)); then
+    conftest test --policy policy pyproject.toml
+  fi
+}
+
+run_hooks() {
+  local phase="$1"
+  local dir="scripts/verify.d/$phase"
+  local failed=0
+  local hook
+  shopt -s nullglob
+  for hook in "$dir"/*.sh; do
+    if [[ -x $hook ]]; then
+      run_quiet "hook:${phase}:$(basename "$hook" .sh)" "$hook" || failed=1
+    elif [[ -f $hook ]]; then
+      run_quiet "hook:${phase}:$(basename "$hook" .sh)" bash "$hook" || failed=1
+    fi
+  done
+  return "$failed"
+}{% endraw %}
+
+run_lint() {
+  local failed=0
+
+  run_quiet "treefmt" nix fmt -- --fail-on-change || failed=1
+  run_quiet "statix" statix check . || failed=1
+  run_quiet "deadnix" deadnix --fail . || failed=1
+  run_quiet "nixf-tidy" ./scripts/check-nixf.sh || failed=1
+  run_quiet "flake-checker" flake-checker --fail-mode || failed=1
+  run_quiet "shellcheck" run_shellcheck || failed=1
+  run_quiet "yamllint" yamllint -s . || failed=1
+  run_quiet "secrets" betterleaks dir . --redact || failed=1
+
+  if [[ -f .gitlab-ci.yml || -d .gitlab/ci ]]; then
+    run_quiet "gitlab-ci-schema" run_gitlab_schema || failed=1
+  fi
+
+  if [[ -d .github ]]; then
+    run_quiet "actionlint" actionlint || failed=1
+    run_quiet "zizmor" zizmor --persona=pedantic .github || failed=1
+  fi
+
+  run_quiet "uv-lock" uv lock --check || failed=1
+  run_quiet "ruff" ruff check . || failed=1
+
+  if [[ -d src || -d tests ]]; then
+{%- if type_checker == 'ty' %}
+    run_quiet "ty" ty check || failed=1
+{%- else %}
+    run_quiet "pyrefly" pyrefly check || failed=1
+{%- endif %}
+    run_quiet "mypy" run_mypy || failed=1
+  fi
+
+  run_quiet "deptry" deptry . || failed=1
+
+  if [[ -d src ]]; then
+    run_quiet "vulture" vulture src --min-confidence 80 || failed=1
+    run_quiet "complexipy" uv run --no-sync complexipy src --max-complexity-allowed 15 || failed=1
+  fi
+
+  if [[ -d "src/{{ package_name }}" ]]; then
+    run_quiet "import-linter" env "PYTHONPATH=src${PYTHONPATH:+:$PYTHONPATH}" \
+      uv run --no-sync lint-imports || failed=1
+  fi
+
+  run_hooks lint || failed=1
+
+  return "$failed"
+}
+
+run_unit_pytest() {
+  local cov_args=()
+  if [[ -d "src/{{ package_name }}" ]]; then
+    cov_args+=(
+      "--beartype-packages={{ package_name }}"
+      "--cov=src/{{ package_name }}"
+      "--cov-branch"
+      "--cov-fail-under={{ min_coverage }}"
+    )
+  fi
+  uv run --no-sync pytest -q -n auto "${cov_args[@]}"
+}
+
+run_unit() {
+  local failed=0
+
+  if [[ -d tests ]]; then
+    run_quiet "pytest" run_unit_pytest || failed=1
+  fi
+
+  run_hooks unit || failed=1
+
+  return "$failed"
+}
+
+run_uv_audit() {
+  uv audit --locked --output-format sarif >uv-audit.sarif
+}
+
+run_security() {
+  local failed=0
+
+  run_quiet "ruff-security" ruff check --select S --output-format sarif --output-file ruff-security.sarif . || failed=1
+  run_quiet "semgrep" run_semgrep || failed=1
+  run_quiet "conftest-opa" run_conftest || failed=1
+  run_quiet "sbom-cyclonedx" trivy fs --skip-dirs .venv --skip-dirs .direnv --skip-dirs .git --skip-dirs mutants --format cyclonedx --output sbom-python.cdx.json . || failed=1
+  run_quiet "trivy-cve" trivy fs --skip-dirs .venv --skip-dirs .direnv --skip-dirs .git --skip-dirs mutants --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 --format sarif --output trivy-python.sarif . || failed=1
+  run_quiet "uv-audit" run_uv_audit || failed=1
+
+  run_hooks security || failed=1
+
+  return "$failed"
+}
+
+run_crosshair() {
+  PYTHONPATH="src${PYTHONPATH:+:$PYTHONPATH}" \
+    uv run --frozen --group deep crosshair check "src/{{ package_name }}"
+}
+
+run_mutmut() {
+  rm -rf mutants
+  uv run --frozen --group deep mutmut run
+  rm -rf mutants
+}
+
+run_deep() {
+  local failed=0
+
+  if [[ -f tests/test_properties.py ]]; then
+    run_quiet "hypothesis-ci" env HYPOTHESIS_PROFILE=ci \
+      uv run --no-sync pytest -q tests/test_properties.py || failed=1
+  fi
+
+  if [[ -d "src/{{ package_name }}" ]]; then
+    run_quiet "crosshair" run_crosshair || failed=1
+  fi
+
+  if [[ -d "src/{{ package_name }}" && -d tests ]]; then
+    run_quiet "mutmut" run_mutmut || failed=1
+  fi
+
+  run_hooks deep || failed=1
+
+  return "$failed"
+}
+
+case "$MODE" in
+--lint) run_lint ;;
+--unit) run_unit ;;
+--security) run_security ;;
+--deep) run_deep ;;
+--all)
+  run_lint
+  run_unit
+  run_security
+  run_deep
+  ;;
+*)
+  echo "Usage: $0 [--lint|--unit|--security|--deep|--all]"
+  exit 2
+  ;;
+esac

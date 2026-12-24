@@ -1,0 +1,54 @@
+name: Python SAST, OPA, and SBOM Security Scan
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  security:
+    name: Ruff Security, Semgrep, Conftest, Trivy SBOM, and uv Audit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write  # Upload Ruff, Trivy, and uv audit SARIF reports
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Nix and Python uv environment
+        uses: ./.github/actions/setup-nix-python
+
+      - name: Run strict Python security gates
+        run: nix develop --command ./scripts/verify-python.sh --security
+
+      - name: Upload Ruff security SARIF report
+        if: always() && hashFiles('ruff-security.sarif') != ''
+        uses: github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf  # codeql-bundle-v2.27.7
+        with:
+          sarif_file: ruff-security.sarif
+          category: ruff-python
+
+      - name: Upload Trivy SARIF report
+        if: always() && hashFiles('trivy-python.sarif') != ''
+        uses: github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf  # codeql-bundle-v2.27.7
+        with:
+          sarif_file: trivy-python.sarif
+          category: trivy-python
+
+      - name: Upload uv audit SARIF report
+        if: always() && hashFiles('uv-audit.sarif') != ''
+        uses: github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf  # codeql-bundle-v2.27.7
+        with:
+          sarif_file: uv-audit.sarif
+          category: uv-audit-python
+
+      - name: Upload CycloneDX SBOM artifact
+        if: always() && hashFiles('sbom-python.cdx.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: python-sbom-cyclonedx
+          path: sbom-python.cdx.json
+          retention-days: 30

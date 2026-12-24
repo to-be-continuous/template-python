@@ -1,0 +1,26 @@
+# Stack Rules — Python {{ python_version }} ({{ project_name }}, {{ project_type }})
+
+## Commands
+
+- Fast lint and type-check gate (< 10s): `./scripts/verify-python.sh --lint`
+- Unit, runtime-type, and property tests: `./scripts/verify-python.sh --unit`
+- Security SAST, OPA policy, SBOM, and CVE scan: `./scripts/verify-python.sh --security`
+- Deep PBT, symbolic verification, and mutation testing: `./scripts/verify-python.sh --deep`
+- Full gate: `./scripts/verify-python.sh --all`
+- Format Nix, Shell, TOML, and Python files: `nix fmt`
+- Auto-fix Ruff lint violations: `ruff check --fix .`
+
+## Strict Python Rules (Zero Tolerance)
+
+- Manage dependencies exclusively with `uv add`, `uv remove`, `uv sync`, and `uv run`; never run `pip install` or edit `uv.lock` manually.
+- Keep `src/` layout imports absolute; never introduce implicit relative imports outside the package.
+- Annotate every public and private function parameter and return type (`mypy --strict` + `{{ type_checker }}`).
+- Forbid untyped `Any` and blanket `# type: ignore` or `# noqa`; always attach a specific error code and short rationale when an escape hatch is unavoidable.
+- Prefer modern Python {{ python_version }} syntax: PEP 695 generics (`def f[T](x: T) -> T:`), native unions (`X | None`), `collections.abc` (`Sequence`, `Mapping`), `pathlib.Path`, and timezone-aware `datetime.now(datetime.UTC)`.
+- Prefer immutable domain data (`@dataclass(frozen=True, slots=True)` or `TypedDict`) over untyped `dict[str, Any]`.
+- Never use mutable default arguments, bare `except:`, `subprocess` with `shell=True`, `eval`/`exec`, `pickle`, or unsafe `yaml.load`.
+- Keep cyclomatic complexity <= 10 (`C901`), cognitive complexity <= 15 (`complexipy`), and respect `[tool.importlinter]` architectural boundaries.
+- Keep tests deterministic and order-independent (`pytest-randomly`) with branch coverage >= {{ min_coverage }}%.
+- Never weaken `[tool.ruff]`, `statix.toml`, or `policy/python.rego`; child stacks extend via `ruff.toml`, `nix/parts/20-*.nix`, `scripts/verify.d/*/*.sh`, and `policy/*.rego`.
+- Validate CI workflow edits locally before pushing (`actionlint`, `zizmor --persona=pedantic`, `check-jsonschema --builtin-schema gitlab-ci`).
+- Stop after 3 consecutive failures on the same error and report the exact blocker.

@@ -1,0 +1,82 @@
+rules:
+  - id: python-no-shell-true
+    languages: [python]
+    severity: ERROR
+    message: Do not pass shell=True to subprocess calls. Pass an explicit argument list instead.
+    pattern: subprocess.$FUNC(..., shell=True, ...)
+    paths:
+      exclude:
+        - ".venv/"
+        - ".direnv/"
+        - "mutants/"
+        - "policy/"
+
+  - id: python-no-eval-exec
+    languages: [python]
+    severity: ERROR
+    message: Avoid eval() and exec() to prevent arbitrary code execution.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+    paths:
+      exclude:
+        - ".venv/"
+        - ".direnv/"
+        - "mutants/"
+        - "policy/"
+
+  - id: python-no-pickle-deserialization
+    languages: [python]
+    severity: ERROR
+    message: Do not deserialize untrusted data with pickle.load or pickle.loads.
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+    paths:
+      exclude:
+        - ".venv/"
+        - ".direnv/"
+        - "mutants/"
+        - "policy/"
+
+  - id: python-no-unsafe-yaml-load
+    languages: [python]
+    severity: ERROR
+    message: Use yaml.safe_load() instead of yaml.load() to prevent code execution.
+    patterns:
+      - pattern: yaml.load($DATA, ...)
+      - pattern-not: yaml.load($DATA, Loader=yaml.SafeLoader, ...)
+      - pattern-not: yaml.load($DATA, Loader=yaml.CSafeLoader, ...)
+    paths:
+      exclude:
+        - ".venv/"
+        - ".direnv/"
+        - "mutants/"
+        - "policy/"
+
+  - id: python-no-disable-tls-verify
+    languages: [python]
+    severity: ERROR
+    message: TLS certificate validation must stay enabled (remove verify=False).
+    pattern: $FUNC(..., verify=False, ...)
+    paths:
+      exclude:
+        - ".venv/"
+        - ".direnv/"
+        - "mutants/"
+        - "policy/"
+
+  - id: python-no-raw-sql-interpolation
+    languages: [python]
+    severity: ERROR
+    message: Use parameterized queries instead of string formatting or interpolation in SQL execute calls.
+    pattern-either:
+      - pattern: $CURSOR.execute(f"...", ...)
+      - pattern: $CURSOR.execute("..." % $ARGS, ...)
+      - pattern: $CURSOR.execute("...".format(...), ...)
+    paths:
+      exclude:
+        - ".venv/"
+        - ".direnv/"
+        - "mutants/"
+        - "policy/"
