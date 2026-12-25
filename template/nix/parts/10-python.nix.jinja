@@ -3,6 +3,16 @@
     { lib, pkgs, ... }:
     let
       python = pkgs.python{{ python_version | replace('.', '') }};
+      # Work around nixpkgs-unstable flit-core 4.2.0 vs pip-audit flit_core<4 constraint.
+      pipAuditPkg =
+        if pkgs.pip-audit ? overridePythonAttrs then
+          pkgs.pip-audit.overridePythonAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              sed -i -E 's/flit_core[[:space:]]*[<>=!][^"]*/flit_core>=3.2/g' pyproject.toml
+            '';
+          })
+        else
+          pkgs.pip-audit;
       nativeLibs = [
         pkgs.stdenv.cc.cc.lib
         pkgs.zlib
@@ -21,7 +31,7 @@
           pkgs.ty
           pkgs.pyrefly
           pkgs.deptry
-          pkgs.pip-audit
+          pipAuditPkg
           pkgs.python3Packages.vulture
         ]
         ++ nativeLibs;
