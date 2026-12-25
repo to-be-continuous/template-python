@@ -1,366 +1,366 @@
-# État de l'art Python (2025–2026) — Conception d'un gabarit Copier héritable orienté Harness Engineering (`template-python`)
+# Python State of the Art (2025–2026) — Design of an Inheritable, Harness-Engineering Copier Template (`template-python`)
 
-> **Portée** : Applications, bibliothèques et utilitaires CLI en Python moderne (**3.12, 3.13 et 3.14**).
-> **Objectif** : Concevoir un gabarit Copier strict, reproductible (Nix + `uv`) et héritable (`template-python`), superposé à `template-base` et destiné à servir de socle aux gabarits spécialisés (`template-django-python`, `template-fastapi-python`, `template-ml-python`).
-> **Date de référence** : Décembre 2026.
+> **Scope**: Applications, libraries, and CLI tools in modern Python (**3.12, 3.13, and 3.14**).
+> **Goal**: Design a strict, reproducible (Nix + `uv`), and inheritable Copier template (`template-python`). It overlays `template-base` and acts as a base for specialized templates (`template-django-python`, `template-fastapi-python`, `template-ml-python`).
+> **Reference date**: December 2026.
 
 ---
 
-## 1. Synthèse exécutive
+## 1. Executive Summary
 
-L'écosystème d'outillage Python a connu entre 2025 et fin 2026 sa transformation la plus profonde depuis l'adoption de `pyproject.toml`. Trois mutations structurelles redéfinissent l'état de l'art :
+Between 2025 and late 2026, Python tooling went through its largest change since `pyproject.toml`. Three structural shifts define the new state of the art:
 
-1. **La « Rust-ification » complète de la chaîne d'outils.** Astral (`uv` v0.14, `ruff` v0.17, `ty` 1.0 sorti le 1er décembre 2026) et Meta (`Pyrefly` 1.5+, v1.0 en mai 2026) remplacent des outils historiquement lents, fragmentés et écrits en Python ou Node.js. L'analyse des dépendances (`deptry`), le contrôle de complexité cognitive (`complexipy`), la détection de code mort (`skylos`) et l'analyse architecturale (`tach`) suivent le même mouvement. Résultat : une boucle de rétroaction locale inférieure à la seconde, décisive pour les agents IA autonomes.
-2. **La standardisation du packaging et du typage moderne.** Le standard **PEP 735** (`[dependency-groups]`), la stabilisation du backend de construction **`uv_build`** (mi-2025), la disposition **`src/` layout**, la syntaxe générique **PEP 695** (Python 3.12+) et l'évaluation différée native des annotations **PEP 649** + `annotationlib` (Python 3.14) éliminent l'essentiel de la dette historique autour de `setup.py`, `requirements.txt` et `from __future__ import annotations`.
-3. **Le basculement du paysage des vérificateurs de types et du SAST libre.** Fin 2026, **`basedpyright` est entré en mode maintenance** (plus de nouvelles fonctionnalités ni de fusions depuis Pyright amont). À l'inverse, **`ty` 1.0**, **`Pyrefly` 1.5+** (100 % de conformité à la suite officielle de typage Python) et **`mypy` 2.5** (parallélisme `--num-workers`, PEP 728, commentaires `# mypy: ignore[code]`) forment le nouveau triptyque de référence. En sécurité SAST, **`Opengrep`** (fork LGPL-2.1 communautaire de Semgrep en OCaml pur) et **`Betterleaks`** (successeur de Gitleaks basé sur l'efficacité des jetons BPE) répondent aux restrictions de licences et aux faux positifs des outils historiques.
+1. **Full "Rust-ification" of the toolchain.** Tools from Astral (`uv` v0.14, `ruff` v0.17, `ty` 1.0 from December 1, 2026) and Meta (`Pyrefly` 1.5+, v1.0 in May 2026) replace slow Python and Node.js tools. Dependency checks (`deptry`), cognitive complexity (`complexipy`), dead-code detection (`skylos`), and architecture checks (`tach`) follow the same shift. As a result, local feedback takes less than one second. This speed is critical for autonomous AI agents.
+2. **Standardized modern packaging and typing.** Several standards remove most legacy debt around `setup.py`, `requirements.txt`, and `from __future__ import annotations`. These standards include **PEP 735** (`[dependency-groups]`), the stable **`uv_build`** build backend (mid-2025), and the **`src/` layout**. They also include **PEP 695** generic syntax (Python 3.12+) and **PEP 649** native deferred annotations with `annotationlib` (Python 3.14).
+3. **A new landscape for type checkers and open-source SAST.** In late 2026, **`basedpyright` entered maintenance mode** with no new features or upstream Pyright merges. Three tools now lead static typing: **`ty` 1.0**, **`Pyrefly` 1.5+**, and **`mypy` 2.5**. `Pyrefly` passes 100% of the official Python typing suite, and `mypy` adds `--num-workers` parallelism, PEP 728, and `# mypy: ignore[code]`. For SAST and secret scanning, **`Opengrep`** (community LGPL-2.1 Semgrep fork in pure OCaml) and **`Betterleaks`** (Gitleaks successor using BPE token efficiency) lead the shift. They fix the license limits and false positives of older tools.
 
-### Maturité par discipline en 2026
+### Maturity by Discipline in 2026
 
-| Discipline | Niveau de maturité (2026) | Outils dominants | Impact pour `template-python` |
+| Discipline | Maturity Level (2026) | Leading Tools | Impact on `template-python` |
 | :--- | :--- | :--- | :--- |
-| **Packaging, reproductibilité et formatage** | **Très élevé** | `uv` + `uv_build`, Nix + `treefmt-nix`, `ruff format`, `taplo` | Socle déterministe : Nix fige l'interpréteur et les binaires natifs ; `uv.lock` fige le graphe PyPI (`UV_PYTHON_DOWNLOADS=never`). |
-| **Linting et typage statique strict** | **Très élevé** | `ruff check` (`ALL`), `ty 1.0`, `Pyrefly 1.5+`, `mypy 2.5 --strict` | Double filet : vitesse Rust + SARIF natif (`ty` / `Pyrefly`) et conformité plugins (`mypy 2.5`). |
-| **Architecture, dépendances et dette** | **Élevé** | `deptry`, `import-linter`, `skylos`, `complexipy` | Prévient la dérive architecturale générée par les LLM (imports transverses, code mort, fonctions sur-imbriquées). |
-| **Sécurité SAST, secrets et supply chain** | **Élevé** | `ruff` (`S`), `Opengrep`, `Trivy`, `uv audit`, `Betterleaks`, `Conftest` | Couverture complète sans dépendance SaaS propriétaire, avec sortie SARIF unifiée. |
-| **Tests unitaires et typage à l'exécution** | **Très élevé** | `pytest` 9, `pytest-cov` (`sysmon`), `pytest-randomly`, `pytest-beartype` | Exécution parallèle rapide, indépendance d'ordre garantie et validation de types en $\mathcal{O}(1)$ durant les tests. |
-| **PBT, fuzzing et mutation testing** | **Moyen-élevé** | `Hypothesis`, `mutmut` v3+, `Atheris` 3.1+, `Schemathesis` | Réservés au palier `--deep` pour vérifier la robustesse logique et la qualité réelle des assertions. |
-| **Vérification formelle et contrats** | **Émergent / ciblé** | `CrossHair`, `icontract`, `deal`, `Pysa` (sur Pyrefly), `Nagini` | Fort levier sur la logique critique pure (`CrossHair` + `icontract`) et l'analyse de teinte web (`Pysa` dans les gabarits enfants). |
+| **Packaging, reproducibility, and formatting** | **Very high** | `uv` + `uv_build`, Nix + `treefmt-nix`, `ruff format`, `taplo` | Deterministic base: Nix pins the interpreter and native binaries; `uv.lock` pins the PyPI graph (`UV_PYTHON_DOWNLOADS=never`). |
+| **Linting and strict static typing** | **Very high** | `ruff check` (`ALL`), `ty 1.0`, `Pyrefly 1.5+`, `mypy 2.5 --strict` | Dual safety net: Rust speed and native SARIF (`ty` / `Pyrefly`) plus plugin support (`mypy 2.5`). |
+| **Architecture, dependencies, and tech debt** | **High** | `deptry`, `import-linter`, `skylos`, `complexipy` | Stops LLM-driven architecture drift (cross-layer imports, dead code, deeply nested functions). |
+| **SAST security, secrets, and supply chain** | **High** | `ruff` (`S`), `Opengrep`, `Trivy`, `uv audit`, `Betterleaks`, `Conftest` | Full coverage with no proprietary SaaS lock-in and unified SARIF output. |
+| **Unit tests and runtime type checking** | **Very high** | `pytest` 9, `pytest-cov` (`sysmon`), `pytest-randomly`, `pytest-beartype` | Fast parallel runs, order-independent tests, and $\mathcal{O}(1)$ runtime type checks during tests. |
+| **PBT, fuzzing, and mutation testing** | **Medium-high** | `Hypothesis`, `mutmut` v3+, `Atheris` 3.1+, `Schemathesis` | Reserved for the `--deep` gate to check logic safety and real assertion strength. |
+| **Formal verification and contracts** | **Emerging / targeted** | `CrossHair`, `icontract`, `deal`, `Pysa` (on Pyrefly), `Nagini` | High value on pure critical logic (`CrossHair` + `icontract`) and web taint analysis (`Pysa` in child templates). |
 
-### Modèle Nix + `uv` retenu (aligné sur l'architecture `template-ansible`)
+### Chosen Nix + `uv` Model (Aligned with `template-ansible`)
 
-Le modèle hybride **Nix + `uv`** sépare strictement les responsabilités :
+The hybrid **Nix + `uv`** model cleanly separates responsibilities:
 
-- **Nix (`flake.nix` + `flake-parts`)** fournit l'interpréteur Python exact (`pkgs.python313` ou `pkgs.python314`), les bibliothèques système C/C++ (`stdenv.cc.cc.lib`, `zlib`, `openssl`, `libffi`), les binaires statiques non-Python (`uv`, `ruff`, `ty`, `pyrefly`, `trivy`, `betterleaks`, `opengrep`, `conftest`, `taplo`) et le formateur unifié (`treefmt-nix`).
-- **`uv`** gère l'environnement virtuel local (`.venv`), la résolution multiplateforme dans `uv.lock` et les groupes PEP 735. Les variables `UV_PYTHON_DOWNLOADS=never` et `UV_PYTHON="${pkgs.python3}/bin/python"` garantissent que `uv` ne télécharge aucun interpréteur hors du store Nix.
-- Pour les déploiements Nix purs ou les images OCI hermétiques, `uv2nix` permet de convertir directement `uv.lock` en dérivations Nix sans rompre le flux quotidien `uv`.
-
----
-
-## 2. Taxonomie détaillée (8 catégories)
-
-### Catégorie 1 — Packaging, gestion des dépendances, reproductibilité Nix+`uv` et formatage
-
-#### Standardisation moderne : `src/` layout, PEP 735 et `uv_build`
-
-En 2026, tout nouveau projet Python professionnel applique trois conventions strictes :
-
-1. **Disposition `src/<package>/` (`src/` layout).** Cette structure empêche Python d'importer accidentellement le code source brut au lieu du paquet installé lors des tests. Elle garantit que le paquet distribué reflète exactement le comportement testé.
-2. **Groupes de dépendances PEP 735 (`[dependency-groups]`).** Standardisé fin 2024 et adopté nativement par `uv`, `pip` et `deptry`, le bloc `[dependency-groups]` sépare les dépendances de développement (`dev`, `lint`, `test`, `security`, `deep`) des dépendances de production (`[project.dependencies]`) et des extras publiés (`[project.optional-dependencies]`). Les groupes PEP 735 ne sont jamais embarqués dans les roues (`.whl`) ni dans les distributions sources (`.tar.gz`).
-3. **Backend `uv_build` (ou `hatchling`).** Stabilisé à la mi-2025, `uv_build` (`requires = ["uv_build>=0.9.15"]`) offre des constructions de roues pures Python rapides, déterministes et cohérentes avec `src/` layout sans configuration redondante. `hatchling` reste le choix alternatif lorsque le projet exige des hooks de build personnalisés ou un versionnement dynamique Git (`hatch-vcs`).
-
-#### Verrouillage et hygiène `uv` (`v0.14.0`)
-
-- **`uv sync --locked`** en CI et dans les scripts de vérification : échoue immédiatement si `uv.lock` diverge de `pyproject.toml`.
-- **`uv sync --frozen`** dans le `shellHook` Nix ou `.envrc` : synchronise `.venv` instantanément sans vérifier le réseau ni recalculer le graphe.
-- **`UV_PYTHON_DOWNLOADS=never`** + **`UV_PYTHON=${pkgs.python3}/bin/python`** : impose l'interpréteur du store Nix. Évitez `UV_NO_MANAGED_PYTHON=1` seul si vous souhaitez conserver le choix explicite de l'interpréteur via `UV_PYTHON`.
-- **`NIX_LD` et `NIX_LD_LIBRARY_PATH`** : indispensables sur NixOS pour exécuter sans friction les roues binaires précompilées (NumPy, cryptography, psycopg, PyTorch) installées par `uv`.
-
-#### Formatage unifié : `ruff format`, `taplo` et `treefmt-nix`
-
-- **`ruff format`** remplace totalement `black` et `isort` (combiné aux règles `I` de `ruff check`). Il assure une parité quasi complète avec Black à une vitesse 30× supérieure.
-- **`taplo`** formate et valide les fichiers TOML (`pyproject.toml`, `ruff.toml`, `copier.yml` hors TOML).
-- **`treefmt-nix`** orchestre `ruff-format`, `ruff-check` (tri des imports), `taplo`, `nixfmt` et `shfmt` derrière une seule commande (`nix fmt` / `treefmt --fail-on-change`), identique entre `template-base`, `template-python` et les gabarits enfants.
-
-#### Extensibilité pour `template-django-python`
-
-Un gabarit enfant comme `template-django-python` ne doit jamais écraser le `pyproject.toml` du parent par substitution textuelle fragile. Deux mécanismes propres coexistent :
-1. **Exécution de `uv add` via les `_tasks` Copier** : le gabarit enfant appelle `uv add django ...` et `uv add --group test pytest-django ...`, qui modifient `pyproject.toml` de façon syntaxiquement sûre et régénèrent `uv.lock`.
-2. **Fichiers satellites à priorité supérieure** : `ruff.toml` (avec `extend = "pyproject.toml"`) et `pyrefly.toml` (avec `extends = "pyproject.toml"`) permettent d'ajouter des règles spécifiques au framework sans toucher au bloc de base du parent.
+- **Nix (`flake.nix` + `flake-parts`)** supplies the exact Python interpreter (`pkgs.python313` or `pkgs.python314`) and C/C++ system libraries (`stdenv.cc.cc.lib`, `zlib`, `openssl`, `libffi`). It also supplies non-Python static binaries (`uv`, `ruff`, `ty`, `pyrefly`, `trivy`, `betterleaks`, `opengrep`, `conftest`, `taplo`) and the shared formatter (`treefmt-nix`).
+- **`uv`** manages the local virtual environment (`.venv`), cross-platform resolution in `uv.lock`, and PEP 735 groups. The variables `UV_PYTHON_DOWNLOADS=never` and `UV_PYTHON="${pkgs.python3}/bin/python"` make sure `uv` never downloads an interpreter outside the Nix store.
+- For pure Nix deployments or hermetic OCI images, `uv2nix` converts `uv.lock` directly into Nix derivations without breaking the daily `uv` workflow.
 
 ---
 
-### Catégorie 2 — Linting sémantique et typage statique strict
+## 2. Detailed Taxonomy (8 Categories)
 
-#### Linting sémantique : `ruff check` (`v0.17.8`)
+### Category 1 — Packaging, Dependency Management, Nix+`uv` Reproducibility, and Formatting
 
-`ruff` consolide plus de 800 règles issues de Flake8, isort, pyupgrade (`UP`), bugbear (`B`), flake8-bandit (`S`), flake8-pytest-style (`PT`), pylint (`PL`), pydocstyle (`D`), refurb (`FURB`), flake8-django (`DJ`), flake8-async (`ASYNC`) et flake8-type-checking (`TC`).
+#### Modern Standardization: `src/` Layout, PEP 735, and `uv_build`
 
-- **Stratégie recommandée : `select = ["ALL"]` avec une liste d'exclusions minimale et documentée.** Cette approche garantit l'activation automatique des nouvelles règles et évite les oublis silencieux.
-- **Exclusions obligatoires avec `ruff format`** : `COM812`, `COM819`, `ISC001`, `W191`, `E111`, `E114`, `E117`, `D206`, `D300`, `Q000`–`Q004`, ainsi que le choix d'une convention docstring cohérente (`D203` et `D213` ignorées au profit de `D211` et `D212`, alignées sur Google style).
-- **Correction automatique et CI** : `ruff check --fix` corrige automatiquement une majorité des règles (`I`, `UP`, `FURB`, `RUF`). En CI, `ruff check --output-format sarif --output-file reports/ruff.sarif` alimente nativement GitHub Code Scanning et GitLab SAST.
+In 2026, every new professional Python project follows three strict conventions:
 
-#### Paysage 2026 des vérificateurs de types statiques
+1. **`src/<package>/` layout (`src/` layout).** This layout stops Python from accidentally importing raw source code instead of the installed package during tests. It makes sure the distributed package matches the tested behavior.
+2. **PEP 735 dependency groups (`[dependency-groups]`).** PEP 735 became a standard in late 2024, and `uv`, `pip`, and `deptry` support it natively. It separates development dependencies (`dev`, `lint`, `test`, `security`, `deep`) from runtime dependencies (`[project.dependencies]`) and published extras (`[project.optional-dependencies]`). PEP 735 groups never enter wheels (`.whl`) or source distributions (`.tar.gz`).
+3. **`uv_build` backend (or `hatchling`).** Since mid-2025, `uv_build` (`requires = ["uv_build>=0.9.15"]`) builds pure Python wheels quickly and deterministically. It works cleanly with the `src/` layout without extra configuration. Use `hatchling` instead when a project needs custom build hooks or Git-based dynamic versions (`hatch-vcs`).
 
-L'année 2026 marque un tournant historique dans le typage statique Python :
+#### `uv` Locking and Hygiene (`v0.14.0`)
 
-| Outil | Moteur & Version (fin 2026) | Statut & Maturité | Sortie SARIF | Héritage de config | Support Django / Frameworks |
+- **`uv sync --locked`** in CI and check scripts: Fails immediately if `uv.lock` does not match `pyproject.toml`.
+- **`uv sync --frozen`** in the Nix `shellHook` or `.envrc`: Syncs `.venv` immediately without network checks or graph recalculation.
+- **`UV_PYTHON_DOWNLOADS=never`** + **`UV_PYTHON=${pkgs.python3}/bin/python`**: Forces the Nix store interpreter. Do not use `UV_NO_MANAGED_PYTHON=1` alone if you want explicit interpreter selection through `UV_PYTHON`.
+- **`NIX_LD` and `NIX_LD_LIBRARY_PATH`**: NixOS needs these variables to run precompiled binary wheels (NumPy, cryptography, psycopg, PyTorch) installed by `uv` without errors.
+
+#### Unified Formatting: `ruff format`, `taplo`, and `treefmt-nix`
+
+- **`ruff format`** completely replaces `black` and `isort` (when combined with `ruff check` `I` rules). It matches Black formatting closely and runs 30× faster.
+- **`taplo`** formats and validates TOML files (`pyproject.toml`, `ruff.toml`; `copier.yml` is YAML, not TOML).
+- **`treefmt-nix`** runs `ruff-format`, `ruff-check` (import sorting), `taplo`, `nixfmt`, and `shfmt` behind one command (`nix fmt` / `treefmt --fail-on-change`). This command stays identical across `template-base`, `template-python`, and child templates.
+
+#### Extensibility for `template-django-python`
+
+A child template such as `template-django-python` must never overwrite the parent `pyproject.toml` with fragile text edits. Two clean mechanisms work together:
+1. **Run `uv add` in Copier `_tasks`**: The child template runs `uv add django ...` and `uv add --group test pytest-django ...`. This updates `pyproject.toml` safely and rebuilds `uv.lock`.
+2. **Higher-priority companion files**: `ruff.toml` (with `extend = "pyproject.toml"`) and `pyrefly.toml` (with `extends = "pyproject.toml"`) add framework rules without touching the parent base block.
+
+---
+
+### Category 2 — Semantic Linting and Strict Static Typing
+
+#### Semantic Linting: `ruff check` (`v0.17.8`)
+
+`ruff` combines more than 800 rules from Flake8, isort, pyupgrade (`UP`), bugbear (`B`), flake8-bandit (`S`), and flake8-pytest-style (`PT`). It also includes pylint (`PL`), pydocstyle (`D`), refurb (`FURB`), flake8-django (`DJ`), flake8-async (`ASYNC`), and flake8-type-checking (`TC`).
+
+- **Recommended strategy: `select = ["ALL"]` with a minimal documented ignore list.** This activates new rules automatically and prevents silent gaps.
+- **Required exclusions with `ruff format`**: Ignore `COM812`, `COM819`, `ISC001`, `W191`, `E111`, `E114`, `E117`, `D206`, `D300`, and `Q000`–`Q004`. Choose one docstring style: ignore `D203` and `D213`, and keep `D211` and `D212` (Google style).
+- **Auto-fix and CI**: `ruff check --fix` automatically fixes most rules (`I`, `UP`, `FURB`, `RUF`). In CI, `ruff check --output-format sarif --output-file reports/ruff.sarif` feeds GitHub Code Scanning and GitLab SAST natively.
+
+#### 2026 Static Type-Checker Landscape
+
+2026 marks a major shift in Python static typing:
+
+| Tool | Engine & Version (late 2026) | Status & Maturity | SARIF Output | Config Inheritance | Django / Framework Support |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Astral `ty`** | Rust — **`1.0`** (1er déc. 2026) | Production, intégré à la suite Astral (`uv` + `ruff` + `ty`), présent dans Nixpkgs (`pkgs.ty`) | **Natif** (`--output-format sarif`) | `ty.toml` remplace `[tool.ty]` sans `extend` (en déc. 2026) | Support intégré natif (Django, Pydantic, pytest, attrs) + stubs |
-| **Meta `Pyrefly`** | Rust — **`1.5+`** (v1.0 mai 2026) | Production massive (Meta, Google en remplacement de Pytype, PyTorch/NumPy/Pandas), `pkgs.pyrefly` | **Natif** (`--output-format sarif`) | **Natif** (`extends = "pyproject.toml"` dans `pyrefly.toml`) | Modélisation native intégrée (Django ORM, Pydantic, tenseurs) |
-| **`mypy`** | Python / mypyc — **`2.5.x`** (v2.0 mai 2026, v2.5 déc. 2026) | Très mature ; parallélisme `--num-workers` (×5), PEP 728, `# mypy: ignore[code]` | Via adaptateur (`--output=json` → SARIF) | Limité (`mypy.ini` / `--config-file`) | Référence absolue pour les plugins AST (`django-stubs`, SQLAlchemy) |
-| **`basedpyright`** | TypeScript / Node — `1.40.x` | **Mode maintenance fin 2026** (aucune nouvelle fonctionnalité, plus de fusions depuis Pyright) | Via adaptateur (`--outputjson` → SARIF) | **Natif** (`extends` dans `pyrightconfig.json`) | Stubs uniquement (`django-stubs`), sans plugins |
+| **Astral `ty`** | Rust — **`1.0`** (Dec 1, 2026) | Production; part of the Astral suite (`uv` + `ruff` + `ty`); in Nixpkgs (`pkgs.ty`) | **Native** (`--output-format sarif`) | `ty.toml` replaces `[tool.ty]` without `extend` (as of Dec 2026) | Built-in support (Django, Pydantic, pytest, attrs) + stubs |
+| **Meta `Pyrefly`** | Rust — **`1.5+`** (v1.0 May 2026) | Large-scale production (Meta, Google replacing Pytype, PyTorch/NumPy/Pandas); `pkgs.pyrefly` | **Native** (`--output-format sarif`) | **Native** (`extends = "pyproject.toml"` in `pyrefly.toml`) | Built-in modeling (Django ORM, Pydantic, tensors) |
+| **`mypy`** | Python / mypyc — **`2.5.x`** (v2.0 May 2026, v2.5 Dec 2026) | Very mature; `--num-workers` parallelism (×5), PEP 728, `# mypy: ignore[code]` | Through adapter (`--output=json` → SARIF) | Limited (`mypy.ini` / `--config-file`) | Reference standard for AST plugins (`django-stubs`, SQLAlchemy) |
+| **`basedpyright`** | TypeScript / Node — `1.40.x` | **Maintenance mode in late 2026** (no new features, no upstream Pyright merges) | Through adapter (`--outputjson` → SARIF) | **Native** (`extends` in `pyrightconfig.json`) | Stubs only (`django-stubs`), no plugins |
 
-#### Recommandation pour `template-python` : stratégie double-moteur
+#### Recommendation for `template-python`: Dual-Engine Strategy
 
-Ne basez plus un gabarit 2026 neuf sur `basedpyright` en raison de son passage en mode maintenance. Adoptez une **architecture duale complémentaire** :
+Do not base a new 2026 template on `basedpyright` because it is in maintenance mode. Use a **complementary dual-engine design**:
 
-1. **Vérificateur primaire (porte rapide `--lint`, LSP et SARIF natif) : Astral `ty 1.0`** (ou **`Pyrefly 1.5+`** en option explicite).
-   - **`ty 1.0`** offre une cohérence parfaite avec `uv` et `ruff`, une sortie SARIF native, des lignes de base incrémentales (`--update-baseline`) et une vitesse instantanée pour les agents IA.
-   - **`Pyrefly 1.5+`** constitue l'alternative supérieure (et le choix privilégié pour les grands monorepos, `template-ml-python` ou les projets exploitant `Pysa`) grâce à sa conformité de 100 % à la suite officielle de typage et à son mot-clé **`extends = "pyproject.toml"`** dans `pyrefly.toml`.
-2. **Vérificateur secondaire strict (porte `--lint` complète ou `--security` / CI) : `mypy 2.5 --strict --num-workers=auto`.**
-   - `mypy 2.5` apporte la conformité historique de référence, le support PEP 728 (closed `TypedDict`), les plugins de métaprogrammation (`django-stubs` dans `template-django-python`) et les commentaires ciblés `# mypy: ignore[code]` qui permettent une coexistence propre avec `ty` ou `Pyrefly`.
+1. **Primary checker (fast `--lint` gate, LSP, and native SARIF): Astral `ty 1.0`** (or **`Pyrefly 1.5+`** as an explicit option).
+   - **`ty 1.0`** integrates cleanly with `uv` and `ruff`. It gives native SARIF output, incremental baselines (`--update-baseline`), and instant speed for AI agents.
+   - **`Pyrefly 1.5+`** is the stronger option for large monorepos, `template-ml-python`, and projects using `Pysa`. It passes 100% of the official typing suite and supports **`extends = "pyproject.toml"`** in `pyrefly.toml`.
+2. **Strict secondary checker (full `--lint` gate, `--security`, or CI): `mypy 2.5 --strict --num-workers=auto`.**
+   - `mypy 2.5` gives reference compliance, PEP 728 support (closed `TypedDict`), and metaprogramming plugins (`django-stubs` in `template-django-python`). Its targeted `# mypy: ignore[code]` comments coexist cleanly with `ty` or `Pyrefly`.
 
-#### Évolution Python 3.12 → 3.14 sur les annotations
+#### Annotation Changes from Python 3.12 to 3.14
 
-- **PEP 695 (Python 3.12+)** : imposez la syntaxe générique moderne (`def first[T](items: Sequence[T]) -> T:`, `type UserId = int`) au lieu de `TypeVar` et `TypeAlias`.
-- **PEP 649 & PEP 749 (Python 3.14+)** : l'évaluation différée des annotations par descripteur (`__annotate__`) et le module `annotationlib` rendent `from __future__ import annotations` inutile sur les cibles `>=3.14`. Pour les bibliothèques ciblant 3.12–3.13, conservez la règle Ruff `FA100` avec prudence sur les modèles inspectés au runtime (Pydantic, FastAPI).
-
----
-
-### Catégorie 3 — Analyse statique avancée, architecture, dépendances et code mort
-
-Les agents IA introduisent fréquemment des dépendances fantômes, des imports croisés qui brisent l'architecture en couches, des fonctions mortes après refactorisation et des blocs imbriqués excessivement complexes.
-
-#### Hygiène des dépendances : `deptry`
-
-- **Rôle** : détecte les dépendances manquantes (`DEP001`), inutilisées (`DEP002`), transitives importées directement (`DEP003`) et de développement importées en production (`DEP004`).
-- **Statut 2026** : cœur Rust, support natif de PEP 735 (`[dependency-groups]`), présent dans Nixpkgs (`pkgs.deptry`).
-- **Verdict** : **Obligatoire** dans la porte `--lint`.
-
-#### Frontières architecturales : `import-linter` vs `tach`
-
-- **`import-linter`** (Python pur, mature, maintenu activement) : déclare des contrats architecturaux directement dans `pyproject.toml` (`layers`, `independence`, `forbidden`, `acyclic_siblings`). Idéal pour imposer une Architecture Propre (Clean Architecture) ou l'isolation entre applications Django (`orders` ne peut pas importer `customers.models`).
-- **`tach`** (`tach-org/tach`, anciennement `gauge-sh/tach`, cœur Rust) : impose des frontières strictes par paquet (`package.yml` + `tach.yml`) avec vérification d'interface publique (`strict: true`, seuls les symboles exportés par `__init__.py` sont importables) et visualisation de graphe (`tach show`). *Attention* : l'activité amont de `tach` a connu des fluctuations ayant donné lieu à des forks communautaires (`dtach`).
-- **Verdict** : **`import-linter` par défaut** dans `template-python` pour sa stabilité, sa disponibilité Nixpkgs et sa configuration centralisée. Proposez `tach` / `dtach` en option pour les grands monolithes modulaires nécessitant une encapsulation stricte d'API publique.
-
-#### Détection de code mort : `skylos` vs `vulture`
-
-- **`vulture`** (AST Python classique) : léger et disponible partout, mais génère de nombreux faux positifs sur les décorateurs, fixtures `pytest`, modèles Pydantic, routes FastAPI et modèles/admin Django, obligeant à maintenir un `vulture_whitelist.py`.
-- **`skylos`** (cœur Rust + CLI Python) : construit un graphe de références inter-modules, attribue un score de confiance et comprend nativement les motifs de FastAPI, Pydantic, Flask, Click et `pytest`. Il offre en plus un mode différentiel PR (`skylos . --diff origin/main`).
-- **Verdict** : **`skylos`** (installé via groupe `lint` dans `uv`) comme détecteur principal de code mort ; `vulture` en repli minimaliste si une dépendance pure Nixpkgs est exigée.
-
-#### Complexité cognitive et cyclomatique : `complexipy` vs `radon` / `xenon`
-
-- **Complexité cyclomatique (McCabe)** : déjà couverte nativement et gratuitement par **Ruff (`C901`)**. `radon` et `xenon` deviennent redondants sauf besoin spécifique d'Indice de Maintenabilité (MI).
-- **Complexité cognitive (`complexipy`)** : outil Rust mesurant la charge mentale humaine (pénalisation de l'imbrication `for`/`if`/`try`). Extrêmement efficace pour forcer les LLM à extraire des fonctions courtes et lisibles.
-- **Verdict** : **`ruff` (`C901`, seuil ≤ 10)** + **`complexipy`** (seuil ≤ 15) dans la porte `--lint`.
-
-#### Modernisation et couverture de docstrings : `refurb` et `interrogate`
-
-- **`refurb`** : ses règles idiomatiques sont portées dans **Ruff (`FURB`)** avec correction automatique. L'outil autonome n'est plus nécessaire.
-- **`interrogate` vs Ruff `D`** : `pydocstyle` est officiellement déprécié au profit de **Ruff (`D`)**. Les règles `D100`–`D107` imposent 100 % de docstrings sur l'API publique (avec `per-file-ignores` sur `tests/**`). Réservez `interrogate` uniquement aux bases de code héritées qui exigent un seuil progressif (`--fail-under=80`).
+- **PEP 695 (Python 3.12+)**: Use modern generic syntax (`def first[T](items: Sequence[T]) -> T:`, `type UserId = int`) instead of `TypeVar` and `TypeAlias`.
+- **PEP 649 & PEP 749 (Python 3.14+)**: Deferred descriptor evaluation (`__annotate__`) and `annotationlib` make `from __future__ import annotations` unnecessary for `>=3.14` targets. For libraries targeting 3.12–3.13, use Ruff rule `FA100` carefully on models that frameworks inspect at runtime (Pydantic, FastAPI).
 
 ---
 
-### Catégorie 4 — Sécurité SAST, Policy-as-Code, Secrets et Supply Chain
+### Category 3 — Advanced Static Analysis, Architecture, Dependencies, and Dead Code
 
-#### SAST léger vs SAST sémantique : `ruff S`, `bandit`, `Opengrep` et `CodeQL`
+AI agents often introduce phantom dependencies, cross-layer imports that break layered design, dead functions after refactoring, and overly nested code blocks.
 
-1. **`ruff` règles `S` (`flake8-bandit`)** : réimplémentation Rust des contrôles Bandit (injections SQL, `subprocess` avec `shell=True`, `pickle`/`yaml.load`, crypto faible, mots de passe en dur), 20 à 25× plus rapide que Bandit. **Remplace Bandit autonome** pour le développement local et la porte `--lint`.
-2. **`Opengrep` (privilégié sur Semgrep CE)** : fin 2024, Semgrep a placé ses règles officielles sous une licence restrictive et bridé certaines métadonnées SARIF (empreintes, métavariables) dans Semgrep Community Edition, qui reste par ailleurs limité à l'analyse de teinte intra-fonction. Début 2025, un consortium de sécurité a créé **`Opengrep`** (LGPL-2.1 strict, réécrit en OCaml pur dans Opengrep 2.0 sans dépendance Python CLI, disponible via `pkgs.opengrep`). Opengrep fournit un SARIF complet et une analyse de teinte inter-fonctions intra-fichier (`--taint-intrafile`, avec mode `--enable-interfile` en maturation).
-3. **`CodeQL`** : référence pour l'analyse de flux de données interprocédurale inter-fichiers en Python. Gratuit pour les dépôts publics, soumis à licence GitHub Advanced Security (GHAS) pour les dépôts privés ; à déclencher en CI asynchrone plutôt qu'en local.
+#### Dependency Hygiene: `deptry`
 
-#### Supply Chain, vulnérabilités et SBOM : `uv audit`, `Trivy`, `pip-audit` et `cyclonedx-py`
+- **Role**: Finds missing dependencies (`DEP001`), unused dependencies (`DEP002`), directly imported transitive dependencies (`DEP003`), and dev dependencies imported in production (`DEP004`).
+- **2026 status**: Rust core, native PEP 735 (`[dependency-groups]`) support, available in Nixpkgs (`pkgs.deptry`).
+- **Verdict**: **Required** in the `--lint` gate.
 
-- **`uv audit` + `UV_MALWARE_CHECK=1`** : introduit en juin 2026 (statut preview/expérimental), `uv audit` analyse directement `uv.lock` contre la base OSV et les statuts dépréciés, 4 à 10× plus vite que `pip-audit`. La garde active `[tool.uv.audit] malware-check = true` (`UV_MALWARE_CHECK=1`) bloque les paquets malveillants connus dès `uv sync` / `uv add`.
-- **`Trivy`** : analyse nativement **`uv.lock`** (`trivy fs --scanners vuln`), produit des rapports **SARIF** (`--format sarif`) et génère un **SBOM CycloneDX** reproductible (`--format cyclonedx --output sbom.cdx.json uv.lock`).
-- **`pip-audit` et `cyclonedx-py`** : `pip-audit` ne lit pas nativement `uv.lock` (il nécessite un export `uv export` ou l'inspection de `.venv`). Conservez `pip-audit` et `cyclonedx-py environment` uniquement comme compléments d'audit de l'environnement installé ou de conformité PyPA.
+#### Architecture Boundaries: `import-linter` vs `tach`
 
-#### Détection de secrets : `Betterleaks`
+- **`import-linter`** (pure Python, mature, actively maintained): Declares architecture contracts directly in `pyproject.toml` (`layers`, `independence`, `forbidden`, `acyclic_siblings`). It enforces Clean Architecture or isolation between Django apps (for example, `orders` cannot import `customers.models`).
+- **`tach`** (`tach-org/tach`, formerly `gauge-sh/tach`, Rust core): Enforces strict per-package boundaries (`package.yml` + `tach.yml`). It checks public interfaces (`strict: true` allows imports only from `__init__.py`) and draws dependency graphs (`tach show`). *Note*: Upstream activity in `tach` fluctuated and led to community forks (`dtach`).
+- **Verdict**: Use **`import-linter` by default** in `template-python` for its stability, Nixpkgs availability, and central configuration. Keep `tach` / `dtach` optional for large modular monoliths that need strict public API boundaries.
 
-Créé par l'auteur original de Gitleaks, **`Betterleaks`** (`pkgs.betterleaks`) remplace les filtres d'entropie de Shannon par un filtre **Token Efficiency (BPE)** qui porte le rappel au-delà de 98 % tout en réduisant drastiquement les faux positifs. Il lit nativement `gitleaks.toml` et génère du SARIF.
+#### Dead-Code Detection: `skylos` vs `vulture`
 
-#### Policy-as-Code : `OPA / Conftest`
+- **`vulture`** (classic Python AST): Lightweight and widely available, but creates many false positives on decorators, `pytest` fixtures, Pydantic models, and FastAPI routes. It also struggles with Django models and admin classes, so you must keep a `vulture_whitelist.py` file.
+- **`skylos`** (Rust core + Python CLI): Builds a cross-module reference graph and assigns confidence scores. It natively understands FastAPI, Pydantic, Flask, Click, and `pytest` patterns. It also supports PR diff mode (`skylos . --diff origin/main`).
+- **Verdict**: Use **`skylos`** (installed through the `uv` `lint` group) as the primary dead-code finder. Keep `vulture` only as a fallback when you need a pure Nixpkgs tool.
 
-`Conftest` (`pkgs.conftest`) intègre un parseur **TOML** natif. Il valide directement `pyproject.toml`, les fichiers CI et les manifestes Docker contre des politiques Rego (`policy/python.rego`) : présence obligatoire de `requires-python`, backend `uv_build`, `select = ["ALL"]` dans Ruff, activation de `malware-check = true`, interdiction de désactiver globalement les règles `S`.
+#### Cognitive and Cyclomatic Complexity: `complexipy` vs `radon` / `xenon`
 
----
+- **Cyclomatic complexity (McCabe)**: **Ruff (`C901`)** already covers this natively at zero extra cost. `radon` and `xenon` are redundant unless you specifically need the Maintainability Index (MI).
+- **Cognitive complexity (`complexipy`)**: This Rust tool measures human mental load by penalizing nested `for`, `if`, and `try` blocks. It strongly pushes LLMs to split code into short, readable functions.
+- **Verdict**: Run **`ruff` (`C901`, limit ≤ 10)** and **`complexipy`** (limit ≤ 15) in the `--lint` gate.
 
-### Catégorie 5 — Tests unitaires, Mocking, Couverture et Runtime Type Checking
+#### Modernization and Docstring Coverage: `refurb` and `interrogate`
 
-#### Socle `pytest` 9 haute performance
-
-- **`pytest` (v9+)** : configuration native dans `[tool.pytest.ini_options]` avec `--strict-markers`, `--strict-config` et `filterwarnings = ["error"]` pour interdire les avertissements silencieux.
-- **`pytest-cov` + `coverage.py` (`core = "sysmon"`)** : sur Python 3.12+, l'activation du moteur **`sys.monitoring`** (PEP 669) réduit jusqu'à 50 % le surcoût de couverture. Imposez toujours la couverture de branches (`--cov-branch`, `branch = true`) et un seuil strict (`--cov-fail-under=90`).
-- **`pytest-randomly`** : mélange l'ordre des tests à chaque exécution (avec graine reproductible affichée en cas d'échec). Élimine les dépendances cachées entre tests et les fuites d'état global.
-- **`pytest-xdist` (`-n auto`)** : parallélise les tests sur tous les cœurs CPU ; `pytest-cov` fusionne automatiquement les fichiers `.coverage.*` des workers.
-- **`pytest-timeout`** : coupe tout test bloqué (ex. `--timeout=30`), indispensable pour éviter qu'un agent IA ne reste figé sur une boucle infinie ou un appel réseau non simulé.
-- **`pytest-mock`** : expose la fixture `mocker`, garantissant le nettoyage automatique des mocks en fin de test.
-- **`syrupy`** : standard moderne pour les tests de snapshots (JSON, structures complexes, sorties CLI).
-
-#### Vérification de types à l'exécution pendant les tests : `beartype` vs `typeguard`
-
-Les vérificateurs statiques ne contrôlent ni les frontières dynamiques (JSON, variables d'environnement, fixtures, ORM) ni les données désérialisées.
-
-- **`pytest-beartype` + `beartype.claw`** : injecte un contrôle de types à l'exécution en complexité **$\mathcal{O}(1)$** (échantillonnage intelligent des grandes collections) via des hooks d'importation, **uniquement pendant `pytest`**, sans aucun décorateur dans le code métier ni pénalité en production.
-- **`typeguard`** : valide récursivement **chaque élément** des collections ($\mathcal{O}(N)$). Plus lent sur les gros volumes, mais pertinent pour les modules financiers ou scientifiques critiques où une validation exhaustive s'impose.
-- **Verdict** : **`pytest-beartype`** activé par défaut dans `template-python` (`pytest --beartype-packages=<pkg>`) ; `typeguard` optionnel pour les tests critiques à faible volume.
+- **`refurb`**: **Ruff (`FURB`)** now includes its idiomatic rules with auto-fix. You no longer need the standalone tool.
+- **`interrogate` vs Ruff `D`**: **Ruff (`D`)** officially replaces the deprecated `pydocstyle`. Rules `D100`–`D107` check for 100% docstrings on the public API (with `per-file-ignores` on `tests/**`). Use `interrogate` only on legacy codebases that need a gradual threshold (`--fail-under=80`).
 
 ---
 
-### Catégorie 6 — Fuzzing, Property-Based Testing (PBT), Mutation Testing et Chaos
+### Category 4 — SAST Security, Policy-as-Code, Secrets, and Supply Chain
 
-Ces techniques ciblent les défauts que les tests par exemples rédigés par les humains (et surtout par les LLM) manquent systématiquement : cas limites numériques, encodages Unicode, transitions d'état invalides et assertions tautologiques.
+#### Lightweight SAST vs Semantic SAST: `ruff S`, `bandit`, `Opengrep`, and `CodeQL`
 
-- **`Hypothesis` (Python 3.12–3.14)** :
-  - Exploite `sys.monitoring` sur Python 3.12+ pour le guidage de couverture.
-  - **`hypothesis.extra.ghostwriter`** génère des squelettes de tests de propriétés (aller-retour `roundtrip`, idempotence, équivalence) directement depuis les signatures typées.
-  - **Rule-Based Stateful Testing (`RuleBasedStateMachine`)** vérifie des séquences d'opérations sur des systèmes à état (caches, moteurs de règles, dépôts en mémoire) et réduit automatiquement (shrinking) tout contre-exemple minimal.
-  - **`HypoFuzz`** prolonge les tests Hypothesis en fuzzing continu guidé par la couverture.
-- **`mutmut` v3+ vs `cosmic-ray`** :
-  - **`mutmut` v3+** a subi une réécriture architecturale majeure : **mutation schemata** (trampolines évitant de réécrire et recharger des fichiers sur disque par mutant), sélection intelligente des tests par fonction, cache incrémental, parallélisme par `fork` sur Linux/macOS et interface `mutmut browse`.
-  - **`cosmic-ray`** souffre d'une configuration lourde et d'une maintenance sporadique.
-  - **Verdict** : **`mutmut` v3+** dans la porte `--deep`, ciblé sur `src/<pkg>/` (logique métier pure).
-- **`Atheris` (v3.1+)** : fuzzer Google guidé par couverture (libFuzzer), activement maintenu avec roues précompilées pour **Python 3.11 à 3.14** sur Linux/macOS. À activer dans `--deep` pour tout code exposant des parseurs, sérialiseurs ou extensions C/Cython.
-- **`Schemathesis`** : bâti sur `Hypothesis`, génère des tests de propriétés et d'état à partir de schémas OpenAPI, GraphQL ou gRPC. Non inclus dans `template-python` minimal, mais conçu comme brique naturelle des gabarits enfants `template-fastapi-python` et `template-django-python` (DRF / Django Ninja).
+1. **`ruff` `S` rules (`flake8-bandit`)**: This Rust reimplementation of Bandit checks SQL injection, `subprocess` with `shell=True`, `pickle`/`yaml.load`, weak crypto, and hardcoded passwords. It runs 20 to 25× faster than Bandit. It **replaces standalone Bandit** for local work and the `--lint` gate.
+2. **`Opengrep` (preferred over Semgrep CE)**: In late 2024, Semgrep put its official rules under a restrictive license. It also limited some SARIF metadata (fingerprints, metavariables) in Semgrep Community Edition. Semgrep CE also limits taint analysis to single functions. In early 2025, a security consortium created **`Opengrep`** (strict LGPL-2.1). Opengrep 2.0 uses pure OCaml with no Python CLI dependency and is available as `pkgs.opengrep`. Opengrep gives full SARIF output and cross-function intra-file taint analysis (`--taint-intrafile`), with `--enable-interfile` maturing.
+3. **`CodeQL`**: This is the reference tool for cross-file interprocedural dataflow analysis in Python. It is free for public repositories and needs a GitHub Advanced Security (GHAS) license for private repositories. Run it asynchronously in CI rather than locally.
+
+#### Supply Chain, Vulnerabilities, and SBOM: `uv audit`, `Trivy`, `pip-audit`, and `cyclonedx-py`
+
+- **`uv audit` + `UV_MALWARE_CHECK=1`**: Added in June 2026 (preview/experimental), `uv audit` checks `uv.lock` directly against the OSV database and deprecated statuses. It runs 4 to 10× faster than `pip-audit`. The active guard `[tool.uv.audit] malware-check = true` (`UV_MALWARE_CHECK=1`) blocks known malicious packages during `uv sync` and `uv add`.
+- **`Trivy`**: Reads **`uv.lock`** natively (`trivy fs --scanners vuln`), outputs **SARIF** reports (`--format sarif`), and creates a reproducible **CycloneDX SBOM** (`--format cyclonedx --output sbom.cdx.json uv.lock`).
+- **`pip-audit` and `cyclonedx-py`**: `pip-audit` does not read `uv.lock` natively; it needs a `uv export` file or a `.venv` scan. Keep `pip-audit` and `cyclonedx-py environment` only as extra checks on the installed environment or for PyPA compliance.
+
+#### Secret Detection: `Betterleaks`
+
+The original creator of Gitleaks built **`Betterleaks`** (`pkgs.betterleaks`). It replaces Shannon entropy filters with a **Token Efficiency (BPE)** filter that pushes recall above 98% and sharply lowers false positives. It reads `gitleaks.toml` natively and outputs SARIF.
+
+#### Policy-as-Code: `OPA / Conftest`
+
+`Conftest` (`pkgs.conftest`) has a native **TOML** parser. It checks `pyproject.toml`, CI files, and Docker manifests directly against Rego policies (`policy/python.rego`). These policies check for `requires-python`, the `uv_build` backend, Ruff `select = ["ALL"]`, `malware-check = true`, and no global disable of `S` rules.
 
 ---
 
-### Catégorie 7 — Vérification formelle, contrats, exécution symbolique et recherche (2022–2026)
+### Category 5 — Unit Testing, Mocking, Coverage, and Runtime Type Checking
 
-| Outil | Paradigme | Statut 2026 | Cas d'usage recommandé |
+#### High-Performance `pytest` 9 Base
+
+- **`pytest` (v9+)**: Configure it natively in `[tool.pytest.ini_options]` with `--strict-markers`, `--strict-config`, and `filterwarnings = ["error"]` to stop silent warnings.
+- **`pytest-cov` + `coverage.py` (`core = "sysmon"`)**: On Python 3.12+, the **`sys.monitoring`** engine (PEP 669) cuts coverage overhead by up to 50%. Always turn on branch coverage (`--cov-branch`, `branch = true`) and set a strict minimum (`--cov-fail-under=90`).
+- **`pytest-randomly`**: Shuffles test order on every run and prints a reproducible seed on failure. This catches hidden test dependencies and global state leaks.
+- **`pytest-xdist` (`-n auto`)**: Runs tests in parallel across all CPU cores. `pytest-cov` merges worker `.coverage.*` files automatically.
+- **`pytest-timeout`**: Stops hung tests (for example, `--timeout=30`). This stops an AI agent from hanging on an infinite loop or unmocked network call.
+- **`pytest-mock`**: Gives the `mocker` fixture, which cleans up all mocks automatically when each test ends.
+- **`syrupy`**: Modern standard for snapshot tests (JSON, complex structures, CLI output).
+
+#### Runtime Type Checking During Tests: `beartype` vs `typeguard`
+
+Static type checkers do not validate dynamic boundaries (JSON, environment variables, fixtures, ORM queries) or deserialized data.
+
+- **`pytest-beartype` + `beartype.claw`**: Injects **$\mathcal{O}(1)$** runtime type checks (smart sampling on large collections) through import hooks. It runs **only during `pytest`**, with no decorators in business code and zero production overhead.
+- **`typeguard`**: Checks **every element** in collections recursively ($\mathcal{O}(N)$). It is slower on large datasets, but useful for critical financial or scientific modules that need full validation.
+- **Verdict**: Turn on **`pytest-beartype`** by default in `template-python` (`pytest --beartype-packages=<pkg>`). Keep `typeguard` optional for critical low-volume tests.
+
+---
+
+### Category 6 — Fuzzing, Property-Based Testing (PBT), Mutation Testing, and Chaos
+
+These methods find bugs that human and LLM example-based tests routinely miss: numeric edge cases, Unicode encodings, invalid state transitions, and tautological assertions.
+
+- **`Hypothesis` (Python 3.12–3.14)**:
+  - Uses `sys.monitoring` on Python 3.12+ for coverage guidance.
+  - **`hypothesis.extra.ghostwriter`** generates property test skeletons (`roundtrip`, idempotence, equivalence) directly from typed signatures.
+  - **Rule-Based Stateful Testing (`RuleBasedStateMachine`)** tests operation sequences on stateful systems (caches, rule engines, in-memory stores). It automatically shrinks failures to a minimal counterexample.
+  - **`HypoFuzz`** extends Hypothesis tests into continuous coverage-guided fuzzing.
+- **`mutmut` v3+ vs `cosmic-ray`**:
+  - **`mutmut` v3+** introduced a major architecture rewrite. It uses **mutation schemata** (trampolines that avoid rewriting and reloading disk files per mutant). It also adds smart per-function test selection, incremental caching, `fork`-based parallelism on Linux/macOS, and the `mutmut browse` UI.
+  - **`cosmic-ray`** needs heavy configuration and gets sporadic maintenance.
+  - **Verdict**: Run **`mutmut` v3+** in the `--deep` gate, targeting `src/<pkg>/` (pure business logic).
+- **`Atheris` (v3.1+)**: Google's coverage-guided fuzzer (libFuzzer). Google actively maintains it with prebuilt wheels for **Python 3.11 to 3.14** on Linux/macOS. Turn it on in `--deep` for parsers, serializers, or C/Cython extensions.
+- **`Schemathesis`**: Builds on `Hypothesis` to generate property and stateful tests from OpenAPI, GraphQL, or gRPC schemas. Minimal `template-python` omits it, but child templates (`template-fastapi-python` and `template-django-python` with DRF or Django Ninja) include it naturally.
+
+---
+
+### Category 7 — Formal Verification, Contracts, Symbolic Execution, and Research (2022–2026)
+
+| Tool | Paradigm | 2026 Status | Recommended Use Case |
 | :--- | :--- | :--- | :--- |
-| **`CrossHair`** | Exécution symbolique + solveur SMT (Z3) | Actif, compatible Python 3.13/3.14, intégration native `Hypothesis` (`hypothesis-crosshair`) | Preuve automatique et découverte de contre-exemples mathématiques sur fonctions pures annotées (`crosshair check src/<pkg>/domain/`). Utilisé dans la recherche récente sur les LLM vérifiés (*SpecPylot*). |
-| **`icontract`** | Design by Contract (DbC) strict (`@require`, `@ensure`, `@invariant`) | Mature, écosystème modulaire (`icontract-hypothesis`, `fastapi-icontract`) | Contrats métier riches avec héritage OOP rigoureux et diagnostics d'erreur détaillés ; couplage natif avec `CrossHair`. |
-| **`deal`** | DbC tout-en-un (`@pre`, `@post`, `@pure`, `@raises`) | Actif | Code fonctionnel pur où le contrôle des effets de bord (`@deal.pure`) et des exceptions (`@deal.raises`) prime. |
-| **`Pysa`** (Meta) | Analyse de teinte statique interprocédurale | En migration architecturale de Pyre (OCaml) vers **Pyrefly (Rust)** | Applications web à grande échelle (modèles Django intégrés) : détection automatisée d'injections SQL, XSS, SSRF et fuites de données. |
-| **`Nagini`** (ETH Zurich) | Vérification formelle en logique de séparation (Viper) | Recherche / haute sûreté | Sous-ensemble Python 3 statiquement typé pour preuves de sûreté concurrente et d'absence de *data races* (hors périmètre standard, réservé aux composants critiques). |
+| **`CrossHair`** | Symbolic execution + SMT solver (Z3) | Active, supports Python 3.13/3.14, native `Hypothesis` integration (`hypothesis-crosshair`) | Automatic proofs and math counterexamples on typed pure functions (`crosshair check src/<pkg>/domain/`). Used in recent verified-LLM research (*SpecPylot*). |
+| **`icontract`** | Strict Design by Contract (DbC) (`@require`, `@ensure`, `@invariant`) | Mature, modular ecosystem (`icontract-hypothesis`, `fastapi-icontract`) | Rich business contracts with strict OOP inheritance and clear error diagnostics; pairs natively with `CrossHair`. |
+| **`deal`** | All-in-one DbC (`@pre`, `@post`, `@pure`, `@raises`) | Active | Pure functional code where side-effect control (`@deal.pure`) and exception control (`@deal.raises`) matter most. |
+| **`Pysa`** (Meta) | Interprocedural static taint analysis | Migrating from Pyre (OCaml) to **Pyrefly (Rust)** | Large-scale web apps (built-in Django models): automatic detection of SQL injection, XSS, SSRF, and data leaks. |
+| **`Nagini`** (ETH Zurich) | Formal verification in separation logic (Viper) | Research / high-assurance | Statically typed Python 3 subset for concurrency safety and *data race* proofs (outside standard scope; for critical components only). |
 
-**Positionnement dans `template-python`** : fournir `CrossHair` (et optionnellement `icontract`) dans le groupe PEP 735 `deep` et la porte `--deep`, afin de prouver les invariants du domaine pur sans alourdir la boucle rapide `--lint` / `--unit`. Dans `template-django-python`, activer `Pysa` (motorisé par Pyrefly) en CI sécurité.
+**Role in `template-python`**: Put `CrossHair` (and optionally `icontract`) in the PEP 735 `deep` group and the `--deep` gate. This proves pure domain invariants without slowing down the fast `--lint` and `--unit` loops. In `template-django-python`, turn on `Pysa` (powered by Pyrefly) in security CI.
 
 ---
 
-### Catégorie 8 — Harness Engineering pour agents IA & Architecture héritable
+### Category 8 — Harness Engineering for AI Agents and Inheritable Architecture
 
-#### 1. Portes de vérification silencieuses en cas de succès (`scripts/verify.sh`)
+#### 1. Silent-on-Success Verification Gates (`scripts/verify.sh`)
 
-Les agents IA consomment leur fenêtre de contexte inutilement lorsqu'un script de vérification affiche des centaines de lignes de succès. Le harnais `template-python` applique le principe **« silencieux en succès, diagnostique précis en échec »** découpé en 4 paliers progressifs :
+AI agents waste context window tokens when a check script prints hundreds of passing lines. The `template-python` harness follows the **"silent on success, precise diagnostics on failure"** rule across 4 progressive tiers:
 
-| Flag | Budget temps | Outils exécutés | Usage agent IA |
+| Flag | Time Budget | Tools Run | AI Agent Usage |
 | :--- | :--- | :--- | :--- |
-| `--lint` | < 3 s | `uv lock --check`, `treefmt --fail-on-change` (ou `ruff format --check` + `taplo`), `ruff check`, `ty check` (ou `pyrefly check`), `mypy --strict --num-workers=auto`, `deptry`, `complexipy`, `import-linter`, `skylos` | Après chaque édition de fichier. |
-| `--unit` | < 15 s | `pytest -q -n auto --randomly-seed=last --timeout=30 --beartype-packages=<pkg> --cov=src/<pkg> --cov-branch --cov-fail-under=90` | Avant chaque commit ou fin de tâche. |
-| `--security` | < 30 s | `betterleaks`, `opengrep --taint-intrafile --config policy/`, `uv audit --preview-features audit-command`, `trivy fs --scanners vuln --exit-code 1`, `conftest test -p policy/ pyproject.toml` | Avant création de PR / revue sécurité. |
-| `--deep` | 1–10 min | `pytest -m slow` (profil Hypothesis `ci`, 500+ exemples), `mutmut run` (sur logique métier), `crosshair check` (sur modules de domaine), `trivy fs --format cyclonedx` (SBOM) | Pré-release, CI nocturne ou logique critique. |
-| `--all` | Cumul | `--lint` + `--unit` + `--security` (et `--deep` si `--include-deep` ou CI nightly) | Validation complète avant fusion. |
+| `--lint` | < 3 s | `uv lock --check`, `treefmt --fail-on-change` (or `ruff format --check` + `taplo`), `ruff check`, `ty check` (or `pyrefly check`), `mypy --strict --num-workers=auto`, `deptry`, `complexipy`, `import-linter`, `skylos` | After every file edit. |
+| `--unit` | < 15 s | `pytest -q -n auto --randomly-seed=last --timeout=30 --beartype-packages=<pkg> --cov=src/<pkg> --cov-branch --cov-fail-under=90` | Before every commit or task completion. |
+| `--security` | < 30 s | `betterleaks`, `opengrep --taint-intrafile --config policy/`, `uv audit --preview-features audit-command`, `trivy fs --scanners vuln --exit-code 1`, `conftest test -p policy/ pyproject.toml` | Before opening a PR or security review. |
+| `--deep` | 1–10 min | `pytest -m slow` (Hypothesis `ci` profile, 500+ examples), `mutmut run` (on business logic), `crosshair check` (on domain modules), `trivy fs --format cyclonedx` (SBOM) | Pre-release, nightly CI, or critical logic. |
+| `--all` | Combined | `--lint` + `--unit` + `--security` (plus `--deep` with `--include-deep` or nightly CI) | Full check before merge. |
 
-#### 2. Règles `.agents/stack-python.md` contre les erreurs fréquentes des LLM
+#### 2. `.agents/stack-python.md` Rules Against Common LLM Mistakes
 
-Le fichier `.agents/stack-python.md` injecte des garde-fous courts, impératifs et vérifiables qui ciblent les défauts statistiques des LLM en Python :
+The `.agents/stack-python.md` file gives short, imperative, verifiable rules targeting common LLM mistakes in Python:
 
-1. **Gestion de paquets (`uv`)** : utiliser exclusivement `uv add`, `uv remove`, `uv sync` et `uv run`. Interdire `pip install`, `uv pip install` et l'édition manuelle de `uv.lock`.
-2. **Typage strict sans échappatoires** : interdire `Any` non justifié, `# type: ignore` sans code d'erreur ciblé (`# mypy: ignore[...]` / `# ty: ignore[...]`) et les dictionnaires non typés (`dict[str, Any]`) pour les données structurées ; privilégier `@dataclass(frozen=True, slots=True)`, `TypedDict(closed=True)` (PEP 728) ou Pydantic.
-3. **Syntaxe Python 3.12+ moderne** : utiliser la syntaxe générique PEP 695 (`def f[T](x: T) -> T:`), les unions natives (`X | None`), `collections.abc` (`Sequence`, `Mapping`) et `pathlib.Path` au lieu de `os.path`. Ne pas ajouter `from __future__ import annotations` si `requires-python >= ">=3.14"`.
-4. **Pièges classiques Python** : interdire les valeurs par défaut mutables (`def f(items: list[str] = [])`), les `except:` nus ou `except Exception: pass`, `subprocess` avec `shell=True`, l'horodatage naïf (`datetime.now()` au lieu de `datetime.now(datetime.UTC)`), et les imports relatifs hors paquet (`src/` layout impose des imports absolus).
-5. **Déterminisme des tests** : aucun état global mutable partagé entre tests ; toute dépendance temporelle ou aléatoire doit être injectée (vérifié automatiquement par `pytest-randomly`).
-6. **Limites structurelles** : garder la complexité cyclomatique ≤ 10 (`C901`), la complexité cognitive ≤ 15 (`complexipy`) et respecter les contrats `import-linter`.
+1. **Package management (`uv`)**: Use only `uv add`, `uv remove`, `uv sync`, and `uv run`. Do not run `pip install` or `uv pip install`, and do not edit `uv.lock` manually.
+2. **Strict typing with no escape hatches**: Do not use unjustified `Any` or bare `# type: ignore` without an error code (`# mypy: ignore[...]` / `# ty: ignore[...]`). Do not use untyped dicts (`dict[str, Any]`) for structured data. Use `@dataclass(frozen=True, slots=True)`, `TypedDict(closed=True)` (PEP 728), or Pydantic instead.
+3. **Modern Python 3.12+ syntax**: Use PEP 695 generic syntax (`def f[T](x: T) -> T:`), native unions (`X | None`), `collections.abc` (`Sequence`, `Mapping`), and `pathlib.Path` instead of `os.path`. Do not add `from __future__ import annotations` when `requires-python >= ">=3.14"`.
+4. **Classic Python traps**: Do not use mutable defaults (`def f(items: list[str] = [])`), bare `except:`, or `except Exception: pass`. Do not use `subprocess` with `shell=True` or naive timestamps (`datetime.now()` instead of `datetime.now(datetime.UTC)`). Do not use relative imports outside the package (`src/` layout needs absolute imports).
+5. **Deterministic tests**: Do not share mutable global state between tests. Inject all time and random dependencies (`pytest-randomly` checks this automatically).
+6. **Structural limits**: Keep cyclomatic complexity ≤ 10 (`C901`), keep cognitive complexity ≤ 15 (`complexipy`), and follow all `import-linter` contracts.
 
-#### 3. Architecture d'héritage profonde (`template-base` → `template-python` → `template-django-python` / `template-fastapi-python` / `template-ml-python`)
+#### 3. Deep Inheritance Architecture (`template-base` → `template-python` → `template-django-python` / `template-fastapi-python` / `template-ml-python`)
 
-La composition de gabarits Copier échoue si un gabarit enfant doit éditer ou écraser les mêmes fichiers que son parent (`pyproject.toml`, `flake.nix`, `scripts/verify.sh`, `AGENTS.md`). L'architecture ci-dessous élimine les conflits de fusion par conception en privilégiant les **points d'extension additifs** :
+Copier template composition fails if a child template edits or overwrites parent files (`pyproject.toml`, `flake.nix`, `scripts/verify.sh`, `AGENTS.md`). The layout below prevents merge conflicts by design through **additive extension points**:
 
 ```text
-projet-cible/
-├── .copier-answers.base.yml          # Réponses template-base
-├── .copier-answers.python.yml        # Réponses template-python
-├── .copier-answers.django.yml        # Réponses template-django-python (enfant)
-├── flake.nix                         # Charge automatiquement nix/parts/*.nix via flake-parts
+target-project/
+├── .copier-answers.base.yml          # template-base answers
+├── .copier-answers.python.yml        # template-python answers
+├── .copier-answers.django.yml        # template-django-python answers (child)
+├── flake.nix                         # Auto-loads nix/parts/*.nix through flake-parts
 ├── nix/
 │   └── parts/
-│       ├── 00-base.nix               # template-base (treefmt, git hooks, shell commun)
+│       ├── 00-base.nix               # template-base (treefmt, git hooks, shared shell)
 │       ├── 10-python.nix             # template-python (python3, uv, ruff, ty, opengrep...)
-│       └── 20-django.nix             # Enfant : ajoute postgresql, redis, libgdal, pysa...
-├── pyproject.toml                    # Propriété de template-python (dépendances enrichies via uv add)
-├── ruff.toml                         # Enfant UNIQUEMENT : extend = "pyproject.toml" + règles DJ
-├── pyrefly.toml                      # Enfant UNIQUEMENT (si Pyrefly) : extends = "pyproject.toml"
-├── mypy.django.ini                   # Enfant UNIQUEMENT : plugins = ["mypy_django_plugin.main"]
+│       └── 20-django.nix             # Child: adds postgresql, redis, libgdal, pysa...
+├── pyproject.toml                    # Owned by template-python (child adds deps with uv add)
+├── ruff.toml                         # Child ONLY: extend = "pyproject.toml" + DJ rules
+├── pyrefly.toml                      # Child ONLY (if Pyrefly): extends = "pyproject.toml"
+├── mypy.django.ini                   # Child ONLY: plugins = ["mypy_django_plugin.main"]
 ├── policy/
-│   ├── python.rego                   # Conftest charge automatiquement tous les *.rego
-│   ├── django.rego                   # Enfant : vérifie DEBUG=False, SECURE_SSL_REDIRECT...
-│   ├── opengrep-python.yml           # Opengrep charge automatiquement policy/*.yml
-│   └── opengrep-django.yml           # Enfant : règles ORM/XSS/CSRF Django
+│   ├── python.rego                   # Conftest auto-loads all *.rego files
+│   ├── django.rego                   # Child: checks DEBUG=False, SECURE_SSL_REDIRECT...
+│   ├── opengrep-python.yml           # Opengrep auto-loads policy/*.yml
+│   └── opengrep-django.yml           # Child: Django ORM/XSS/CSRF rules
 ├── scripts/
-│   ├── verify.sh                     # Routeur stable (template-base)
+│   ├── verify.sh                     # Stable router (template-base)
 │   └── verify.d/
 │       ├── 10-python-lint.sh         # template-python (tag: lint)
-│       ├── 15-django-lint.sh         # Enfant (tag: lint : manage.py check, migration-linter)
+│       ├── 15-django-lint.sh         # Child (tag: lint: manage.py check, migration-linter)
 │       ├── 20-python-unit.sh         # template-python (tag: unit)
-│       ├── 25-django-unit.sh         # Enfant (tag: unit : pytest-django + migrations)
+│       ├── 25-django-unit.sh         # Child (tag: unit: pytest-django + migrations)
 │       ├── 30-python-security.sh     # template-python (tag: security)
-│       ├── 35-django-security.sh     # Enfant (tag: security : check --deploy, Pysa)
+│       ├── 35-django-security.sh     # Child (tag: security: check --deploy, Pysa)
 │       └── 40-python-deep.sh         # template-python (tag: deep)
 └── .agents/
     ├── base.md                       # template-base
     ├── stack-python.md               # template-python
-    └── stack-django.md               # Enfant (spécialise sans affaiblir le parent)
+    └── stack-django.md               # Child (adds rules without weakening parent)
 ```
 
-##### Mécanismes clés d'héritabilité Copier
+##### Key Copier Inheritance Mechanisms
 
-1. **Fichiers de réponses distincts (`_answers_file`)** : chaque couche écrit son propre fichier `.copier-answers.<layer>.yml`, autorisant des mises à jour indépendantes (`copier update -a .copier-answers.python.yml`) sans écraser les réponses Django.
-2. **Héritage Ruff zéro-conflit** : dans un même répertoire, Ruff privilégie `ruff.toml` sur `pyproject.toml`. `template-python` place sa configuration dans `[tool.ruff]` de `pyproject.toml`. L'enfant dépose un `ruff.toml` qui déclare `extend = "pyproject.toml"` puis ajoute `[lint] extend-select = ["DJ"]` et ses `per-file-ignores` (`migrations/*.py`).
-3. **Héritage du vérificateur de types** :
-   - Avec **`Pyrefly`**, `pyrefly.toml` supporte nativement `extends = "pyproject.toml"` (zéro duplication).
-   - Avec **`ty`**, `ty.toml` remplace `[tool.ty]` sans `extend` en 2026 : le gabarit enfant peut soit invoquer `ty check --config-file ty.django.toml` depuis `15-django-lint.sh`, soit déléguer les vérifications spécifiques Django ORM à `mypy --config-file mypy.django.ini` (avec `mypy_django_plugin.main`).
-4. **Paramètres `copier.yml` pensés pour l'héritage** :
-   - `project_type`: `package | cli | app` — adapte `[build-system]` (`uv_build` pour `package`/`cli` vs `tool.uv.package = false` pour une application déployée non distribuée sur PyPI) et `[project.scripts]` (point d'entrée CLI).
-   - `include_starter_code`: `bool` (défaut `true` en usage autonome, **`false` lorsqu'un gabarit enfant superpose `template-python`**) — évite que le module exemple `src/<pkg>/core.py` du parent ne collisionne avec le squelette Django (`manage.py`, `config/settings/`) ou FastAPI (`main.py`, `routers/`).
-   - `type_checker`: `ty | pyrefly` (défaut `ty`, avec `mypy` en vérificateur strict complémentaire).
-   - `python_version`: `"3.13"` ou `"3.14"` (pilote `pkgs.python313`/`pkgs.python314`, `requires-python`, `target-version` Ruff et l'usage ou non de `from __future__ import annotations`).
-5. **Enrichissement des dépendances sans conflit** : le gabarit enfant utilise une `_tasks` Copier idempotente (`uv add ... && uv add --group dev ...`) plutôt qu'un gabarit Jinja du `pyproject.toml`, préservant intégralement la configuration parente.
+1. **Separate answers files (`_answers_file`)**: Each layer writes its own `.copier-answers.<layer>.yml` file. This lets you run independent updates (`copier update -a .copier-answers.python.yml`) without overwriting Django answers.
+2. **Conflict-free Ruff inheritance**: In the same directory, Ruff gives priority to `ruff.toml` over `pyproject.toml`. `template-python` puts its config in `[tool.ruff]` inside `pyproject.toml`. The child adds `ruff.toml` with `extend = "pyproject.toml"`, `[lint] extend-select = ["DJ"]`, and its own `per-file-ignores` (`migrations/*.py`).
+3. **Type-checker inheritance**:
+   - With **`Pyrefly`**, `pyrefly.toml` natively supports `extends = "pyproject.toml"` with zero duplication.
+   - With **`ty`**, `ty.toml` replaces `[tool.ty]` without `extend` in 2026. The child template can run `ty check --config-file ty.django.toml` from `15-django-lint.sh`, or delegate Django ORM checks to `mypy --config-file mypy.django.ini` (with `mypy_django_plugin.main`).
+4. **`copier.yml` options designed for inheritance**:
+   - `project_type`: `package | cli | app` — selects `[build-system]` (`uv_build` for `package`/`cli` vs `tool.uv.package = false` for a deployed app not published to PyPI) and `[project.scripts]` (CLI entry point).
+   - `include_starter_code`: `bool` (default `true` for standalone use; **`false` when a child template overlays `template-python`**). This stops the parent example `src/<pkg>/core.py` from conflicting with Django (`manage.py`, `config/settings/`) or FastAPI (`main.py`, `routers/`).
+   - `type_checker`: `ty | pyrefly` (default `ty`, paired with `mypy` as a strict secondary checker).
+   - `python_version`: `"3.13"` or `"3.14"` — drives `pkgs.python313`/`pkgs.python314`, `requires-python`, Ruff `target-version`, and whether to use `from __future__ import annotations`.
+5. **Conflict-free dependency additions**: The child template uses an idempotent Copier `_tasks` command (`uv add ... && uv add --group dev ...`) instead of rendering a Jinja `pyproject.toml`. This keeps the parent configuration completely intact.
 
 ---
 
-## 3. Matrice comparative synthétique
+## 3. Summary Comparison Matrix
 
-| Outil | Catégorie | Maturité (2026) | Auto-fix | SARIF | Nixpkgs / `uv` | Coût / Licence | Verdict `template-python` |
+| Tool | Category | Maturity (2026) | Auto-fix | SARIF | Nixpkgs / `uv` | Cost / License | `template-python` Verdict |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`uv` + `uv_build`** | 1 — Packaging | Production (v0.14) | N/A | Non | `pkgs.uv` | Apache-2.0 / MIT | **Cœur (obligatoire)** |
-| **`ruff` (check + format)** | 1, 2, 4 — Format / Lint / SAST | Production (v0.17) | **Oui** | **Natif** | `pkgs.ruff` | MIT | **Cœur (obligatoire)** |
-| **`taplo`** | 1 — Formatage TOML | Production | **Oui** | Non | `pkgs.taplo` | MIT | **Cœur (`treefmt-nix`)** |
-| **`ty` (Astral)** | 2 — Typage statique | Production (v1.0, déc. 2026) | Partiel (`--add-ignore`) | **Natif** | `pkgs.ty` / `uv` | MIT | **Cœur primaire (défaut)** |
-| **`Pyrefly` (Meta)** | 2 — Typage statique | Production (v1.5+, 100 % spec) | `infer` / `suppress` | **Natif** | `pkgs.pyrefly` / `uv` | MIT | **Cœur primaire alternatif (recommandé monorepo/ML/héritage)** |
-| **`mypy` 2.5** | 2 — Typage statique | Très mature (v2.5) | Non | Adaptateur JSON | `uv` / Nixpkgs | MIT | **Cœur secondaire strict & plugins (`django-stubs`)** |
-| **`basedpyright`** | 2 — Typage statique | **Mode maintenance** (fin 2026) | Non | Adaptateur JSON | `pkgs.basedpyright` | MIT | **Déconseillé en neuf** |
-| **`deptry`** | 3 — Dépendances | Production (Rust) | Non | Non (JSON) | `pkgs.deptry` / `uv` | MIT | **Cœur (`--lint`)** |
-| **`import-linter`** | 3 — Architecture | Très mature | Non | Non | Nixpkgs / `uv` | BSD-2-Clause | **Cœur (`--lint`)** |
-| **`tach` / `dtach`** | 3 — Architecture | Moyen (forks) | `tach sync` | Non | `uv` (PyPI) | MIT | **Optionnel (grands monolithes)** |
-| **`skylos`** | 3 — Code mort | Actif (Rust) | Non | Oui / JSON | `uv` (PyPI) | Apache-2.0 | **Cœur (`--lint`, remplace Vulture)** |
-| **`vulture`** | 3 — Code mort | Mature (bruit frameworks) | Non | Non | Nixpkgs / `uv` | MIT | **Repli uniquement** |
-| **`complexipy`** | 3 — Complexité cognitive | Actif (Rust) | Non | Non (JSON) | `uv` (PyPI) | MIT | **Cœur (`--lint`)** |
-| **`radon` / `xenon`** | 3 — Complexité cyclomatique | Mature | Non | Non | Nixpkgs / `uv` | MIT | **Redondant** (couvert par Ruff `C901`) |
-| **`refurb`** | 3 — Idiomatique | Subsumé | N/A | Non | `uv` | GPL-3.0 | **Remplacé par Ruff `FURB`** |
-| **`interrogate`** | 3 — Couverture docstrings | Stable | Non | Non | Nixpkgs / `uv` | MIT | **Optionnel** (Ruff `D` suffit en neuf) |
-| **`bandit`** | 4 — SAST AST | Mature / lent | Non | Via plugin | Nixpkgs / `uv` | Apache-2.0 | **Remplacé par Ruff `S`** |
-| **`Opengrep`** | 4 — SAST sémantique | Production (v2.0 OCaml) | Oui (règles `fix:`) | **Natif complet** | `pkgs.opengrep` | LGPL-2.1 | **Cœur (`--security`)** |
-| **`Semgrep CE / Pro`** | 4 — SAST sémantique | Mature (licence bridée CE) | Oui | Bridé (CE) / Complet (Pro) | Nixpkgs / `uv` | LGPL-2.1 + Rules License / Payant | **Remplacé par Opengrep** (sauf licence Pro) |
-| **`CodeQL`** | 4 — SAST inter-fichiers | Production | Non | **Natif** | CI GitHub | Gratuit public / GHAS privé | **Optionnel CI asynchrone** |
-| **`uv audit`** | 4 — SCA vulnérabilités | Preview (juin 2026) | Non | JSON | `pkgs.uv` | Apache-2.0 / MIT | **Cœur (`--security`) + `malware-check`** |
-| **`Trivy`** | 4 — SCA + SBOM | Production | Non | **Natif** | `pkgs.trivy` | Apache-2.0 | **Cœur (`--security` + SBOM CycloneDX)** |
-| **`pip-audit` / `cyclonedx-py`** | 4 — SCA / SBOM venv | Mature | `--fix` (`pip-audit`) | Non (JSON/CDX) | Nixpkgs / `uv` | Apache-2.0 | **Complément environnement installé** |
-| **`Betterleaks`** | 4 — Secrets | Production | Non | **Natif** | `pkgs.betterleaks` | MIT | **Cœur (`--security` + pre-commit)** |
-| **`OPA / Conftest`** | 4 — Policy-as-Code | Production | Non | **Natif** | `pkgs.conftest` | Apache-2.0 | **Cœur (`--security`, parse TOML natif)** |
-| **`pytest` + `cov` + `randomly` + `xdist` + `timeout` + `mock`** | 5 — Tests unitaires | Très mature | Non | JUnit XML | `uv` | MIT | **Cœur (`--unit`)** |
-| **`pytest-beartype`** | 5 — Typage runtime tests | Production | Non | Non | `uv` | MIT | **Cœur (`--unit`)** |
-| **`typeguard`** | 5 — Typage runtime exhaustif | Mature | Non | Non | `uv` | MIT | **Optionnel (données critiques)** |
-| **`syrupy`** | 5 — Snapshots | Production | `--snapshot-update` | Non | `uv` | Apache-2.0 | **Optionnel / inclus groupe `test`** |
-| **`Hypothesis`** | 6 — Property-Based Testing | Très mature | Non | Non | `uv` | MPL-2.0 | **Cœur (`--unit` léger + `--deep` intensif)** |
-| **`mutmut` v3+** | 6 — Mutation testing | Production (réécriture v3) | `mutmut apply` | Non | `uv` | BSD-3-Clause | **Cœur (`--deep`, logique métier)** |
-| **`cosmic-ray`** | 6 — Mutation testing | Faible maintenance | Non | Non | `uv` | MIT | **Écarté** (remplacé par `mutmut` v3) |
-| **`Atheris` 3.1+** | 6 — Fuzzing libFuzzer | Actif (Py 3.11–3.14) | Non | Non | `uv` (wheels) | Apache-2.0 | **Optionnel `--deep` (parseurs / C-ext)** |
-| **`Schemathesis`** | 6 — Fuzzing API | Production | Non | Non | `uv` | MIT | **Gabarits enfants (FastAPI / Django)** |
-| **`CrossHair` + `icontract`** | 7 — Exécution symbolique / DbC | Actif (Py 3.13–3.14) | Non | Non | `uv` | MIT | **Cœur optionnel (`--deep`, domaine pur)** |
-| **`Pysa` (sur Pyrefly)** | 7 — Analyse de teinte | En migration Rust | Non | Oui | Meta / CI | MIT | **Gabarit enfant `template-django-python`** |
-| **`Nagini`** | 7 — Preuve formelle Viper | Recherche | Non | Non | Spécialisé | MPL-2.0 | **Hors socle standard** |
+| **`uv` + `uv_build`** | 1 — Packaging | Production (v0.14) | N/A | No | `pkgs.uv` | Apache-2.0 / MIT | **Core (required)** |
+| **`ruff` (check + format)** | 1, 2, 4 — Format / Lint / SAST | Production (v0.17) | **Yes** | **Native** | `pkgs.ruff` | MIT | **Core (required)** |
+| **`taplo`** | 1 — TOML Formatting | Production | **Yes** | No | `pkgs.taplo` | MIT | **Core (`treefmt-nix`)** |
+| **`ty` (Astral)** | 2 — Static Typing | Production (v1.0, Dec 2026) | Partial (`--add-ignore`) | **Native** | `pkgs.ty` / `uv` | MIT | **Primary core (default)** |
+| **`Pyrefly` (Meta)** | 2 — Static Typing | Production (v1.5+, 100% spec) | `infer` / `suppress` | **Native** | `pkgs.pyrefly` / `uv` | MIT | **Alternate primary core (best for monorepos/ML/inheritance)** |
+| **`mypy` 2.5** | 2 — Static Typing | Very mature (v2.5) | No | JSON adapter | `uv` / Nixpkgs | MIT | **Strict secondary core & plugins (`django-stubs`)** |
+| **`basedpyright`** | 2 — Static Typing | **Maintenance mode** (late 2026) | No | JSON adapter | `pkgs.basedpyright` | MIT | **Not recommended for new projects** |
+| **`deptry`** | 3 — Dependencies | Production (Rust) | No | No (JSON) | `pkgs.deptry` / `uv` | MIT | **Core (`--lint`)** |
+| **`import-linter`** | 3 — Architecture | Very mature | No | No | Nixpkgs / `uv` | BSD-2-Clause | **Core (`--lint`)** |
+| **`tach` / `dtach`** | 3 — Architecture | Medium (forks) | `tach sync` | No | `uv` (PyPI) | MIT | **Optional (large monoliths)** |
+| **`skylos`** | 3 — Dead Code | Active (Rust) | No | Yes / JSON | `uv` (PyPI) | Apache-2.0 | **Core (`--lint`, replaces Vulture)** |
+| **`vulture`** | 3 — Dead Code | Mature (framework noise) | No | No | Nixpkgs / `uv` | MIT | **Fallback only** |
+| **`complexipy`** | 3 — Cognitive Complexity | Active (Rust) | No | No (JSON) | `uv` (PyPI) | MIT | **Core (`--lint`)** |
+| **`radon` / `xenon`** | 3 — Cyclomatic Complexity | Mature | No | No | Nixpkgs / `uv` | MIT | **Redundant** (covered by Ruff `C901`) |
+| **`refurb`** | 3 — Idioms | Merged into Ruff | N/A | No | `uv` | GPL-3.0 | **Replaced by Ruff `FURB`** |
+| **`interrogate`** | 3 — Docstring Coverage | Stable | No | No | Nixpkgs / `uv` | MIT | **Optional** (Ruff `D` is enough for new code) |
+| **`bandit`** | 4 — AST SAST | Mature / slow | No | With plugin | Nixpkgs / `uv` | Apache-2.0 | **Replaced by Ruff `S`** |
+| **`Opengrep`** | 4 — Semantic SAST | Production (v2.0 OCaml) | Yes (`fix:` rules) | **Full native** | `pkgs.opengrep` | LGPL-2.1 | **Core (`--security`)** |
+| **`Semgrep CE / Pro`** | 4 — Semantic SAST | Mature (limited CE license) | Yes | Limited (CE) / Full (Pro) | Nixpkgs / `uv` | LGPL-2.1 + Rules License / Paid | **Replaced by Opengrep** (unless Pro license) |
+| **`CodeQL`** | 4 — Cross-File SAST | Production | No | **Native** | GitHub CI | Free public / Paid GHAS private | **Optional async CI** |
+| **`uv audit`** | 4 — Vulnerability SCA | Preview (June 2026) | No | JSON | `pkgs.uv` | Apache-2.0 / MIT | **Core (`--security`) + `malware-check`** |
+| **`Trivy`** | 4 — SCA + SBOM | Production | No | **Native** | `pkgs.trivy` | Apache-2.0 | **Core (`--security` + CycloneDX SBOM)** |
+| **`pip-audit` / `cyclonedx-py`** | 4 — Venv SCA / SBOM | Mature | `--fix` (`pip-audit`) | No (JSON/CDX) | Nixpkgs / `uv` | Apache-2.0 | **Complement for installed environment** |
+| **`Betterleaks`** | 4 — Secrets | Production | No | **Native** | `pkgs.betterleaks` | MIT | **Core (`--security` + pre-commit)** |
+| **`OPA / Conftest`** | 4 — Policy-as-Code | Production | No | **Native** | `pkgs.conftest` | Apache-2.0 | **Core (`--security`, native TOML parser)** |
+| **`pytest` + `cov` + `randomly` + `xdist` + `timeout` + `mock`** | 5 — Unit Tests | Very mature | No | JUnit XML | `uv` | MIT | **Core (`--unit`)** |
+| **`pytest-beartype`** | 5 — Runtime Test Typing | Production | No | No | `uv` | MIT | **Core (`--unit`)** |
+| **`typeguard`** | 5 — Full Runtime Typing | Mature | No | No | `uv` | MIT | **Optional (critical data)** |
+| **`syrupy`** | 5 — Snapshots | Production | `--snapshot-update` | No | `uv` | Apache-2.0 | **Optional / in `test` group** |
+| **`Hypothesis`** | 6 — Property-Based Testing | Very mature | No | No | `uv` | MPL-2.0 | **Core (light `--unit` + deep `--deep`)** |
+| **`mutmut` v3+** | 6 — Mutation Testing | Production (v3 rewrite) | `mutmut apply` | No | `uv` | BSD-3-Clause | **Core (`--deep`, business logic)** |
+| **`cosmic-ray`** | 6 — Mutation Testing | Low maintenance | No | No | `uv` | MIT | **Dropped** (replaced by `mutmut` v3) |
+| **`Atheris` 3.1+** | 6 — libFuzzer Fuzzing | Active (Py 3.11–3.14) | No | No | `uv` (wheels) | Apache-2.0 | **Optional `--deep` (parsers / C-ext)** |
+| **`Schemathesis`** | 6 — API Fuzzing | Production | No | No | `uv` | MIT | **Child templates (FastAPI / Django)** |
+| **`CrossHair` + `icontract`** | 7 — Symbolic Execution / DbC | Active (Py 3.13–3.14) | No | No | `uv` | MIT | **Optional core (`--deep`, pure domain)** |
+| **`Pysa` (on Pyrefly)** | 7 — Taint Analysis | Migrating to Rust | No | Yes | Meta / CI | MIT | **Child template `template-django-python`** |
+| **`Nagini`** | 7 — Viper Formal Proof | Research | No | No | Specialized | MPL-2.0 | **Outside standard base** |
 
 ---
 
-## 4. Angles morts majeurs de l'écosystème Python en 2026
+## 4. Major Blind Spots of the Python Ecosystem in 2026
 
-Même avec la chaîne d'outils 2026 la plus stricte, six angles morts structurels persistent et doivent être compensés par le design du harnais :
+Even with the strictest 2026 toolchain, six structural blind spots remain. The harness design must handle them:
 
-1. **Frontière de sécurité dynamique et métaprogrammation.** Aucun vérificateur de types (`ty`, `Pyrefly`, `mypy`) ne garantit la sûreté absolue face à `getattr`, `setattr`, aux métaclasses, aux requêtes ORM dynamiques ou à la désérialisation JSON/YAML. Seule la combinaison **validation explicite aux frontières** (Pydantic / `cattrs`) + **`pytest-beartype`** + **tests de propriétés (`Hypothesis`)** réduit ce risque.
-2. **Analyse de teinte inter-fichiers véritablement open source.** Opengrep progresse rapidement sur `--enable-interfile`, mais la couverture inter-fichiers mature reste aujourd'hui dominée par des solutions lourdes ou commerciales (`CodeQL` GHAS, `Semgrep Pro`) ou en cours de migration (`Pysa` vers Pyrefly).
-3. **Transition du libre-threading (Python 3.13t / 3.14t sans GIL).** Les outils statiques standards ne détectent pas les *data races* sur les objets mutables partagés entre threads (seule la recherche comme `Nagini` l'aborde sur un sous-ensemble). Les gabarits doivent imposer l'immutabilité par défaut (`frozen=True`) et des tests de concurrence ciblés lorsque le mode sans GIL est activé.
-4. **Dérive des binaires natifs sur NixOS.** Malgré `uv.lock`, les roues PyPI précompilées (`manylinux`) lient dynamiquement des bibliothèques système hors store Nix. Sans `NIX_LD` + `NIX_LD_LIBRARY_PATH` (ou `uv2nix`), un projet passant en CI Ubuntu casse localement sur NixOS.
-5. **Bruit des faux positifs sur les frameworks dynamiques.** L'activation simultanée de `ruff ALL`, `skylos` et `mypy --strict` sur Django ou FastAPI sans profils d'extension dédiés pousse les développeurs et les agents IA à multiplier les `# noqa` et `# type: ignore`. D'où l'importance vitale des surcharges ciblées par gabarit enfant (`ruff.toml`, `mypy.django.ini`).
-6. **Écosystème de configuration non encore unifié pour l'héritage.** Contrairement à `ruff.toml` (`extend`) et `pyrefly.toml` (`extends`), `ty.toml` (fin 2026) et `pyproject.toml` lui-même ne proposent pas d'héritage natif entre fichiers. Le gabarit parent doit donc anticiper les points d'extension (hooks `verify.d/`, `nix/parts/`, `policy/`, `uv add`) dès le premier jour.
+1. **Dynamic security boundaries and metaprogramming.** No static type checker (`ty`, `Pyrefly`, `mypy`) proves full safety for `getattr`, `setattr`, or metaclasses. Static checkers also miss dynamic ORM queries and JSON/YAML deserialization. Only **explicit boundary validation** (Pydantic / `cattrs`), **`pytest-beartype`**, and **property-based tests (`Hypothesis`)** lower this risk.
+2. **True open-source cross-file taint analysis.** Opengrep advances quickly on `--enable-interfile`. Still, mature cross-file coverage depends mostly on heavy or paid tools (`CodeQL` GHAS, `Semgrep Pro`) or tools still migrating (`Pysa` to Pyrefly).
+3. **Free-threading transition (GIL-free Python 3.13t / 3.14t).** Standard static tools do not detect *data races* on mutable objects shared across threads. Only research tools like `Nagini` cover a subset. Templates must use immutability by default (`frozen=True`) and run targeted concurrency tests when free-threading is active.
+4. **Native binary drift on NixOS.** Even with `uv.lock`, precompiled PyPI wheels (`manylinux`) dynamically link system libraries outside the Nix store. Without `NIX_LD` and `NIX_LD_LIBRARY_PATH` (or `uv2nix`), a project that passes on Ubuntu CI fails locally on NixOS.
+5. **False-positive noise on dynamic frameworks.** Running `ruff ALL`, `skylos`, and `mypy --strict` on Django or FastAPI without framework profiles creates noise. This noise pushes developers and AI agents to add `# noqa` and `# type: ignore`. Targeted child-template overrides (`ruff.toml`, `mypy.django.ini`) prevent this problem.
+6. **Non-unified config inheritance across tools.** Unlike `ruff.toml` (`extend`) and `pyrefly.toml` (`extends`), `ty.toml` (late 2026) and `pyproject.toml` do not support native cross-file inheritance. The parent template must plan extension points (`verify.d/` hooks, `nix/parts/`, `policy/`, `uv add`) from day one.
 
 ---
 
-## 5. Architecture de référence et snippets de configuration concrets
+## 5. Reference Architecture and Concrete Configuration Snippets
 
-### 5.1 `pyproject.toml` de référence (`template-python`)
+### 5.1 Reference `pyproject.toml` (`template-python`)
 
 ```toml
 [build-system]
@@ -521,9 +521,9 @@ paths_to_mutate = ["src/example_service/domain"]
 tests_dir = ["tests"]
 ```
 
-### 5.2 Extension zéro-conflit dans un gabarit enfant (`template-django-python`)
+### 5.2 Zero-Conflict Extension in a Child Template (`template-django-python`)
 
-Le gabarit enfant ajoute `ruff.toml` à la racine sans modifier `[tool.ruff]` dans `pyproject.toml` :
+The child template adds `ruff.toml` at the repository root without changing `[tool.ruff]` in `pyproject.toml`:
 
 ```toml
 # ruff.toml (owned by template-django-python)
@@ -538,7 +538,7 @@ extend-select = ["DJ"]
 "manage.py" = ["INP001", "PLC0415"]
 ```
 
-Et, si la pile retient `Pyrefly` comme vérificateur primaire, l'enfant dépose `pyrefly.toml` :
+If the stack uses `Pyrefly` as the primary checker, the child adds `pyrefly.toml`:
 
 ```toml
 # pyrefly.toml (owned by template-django-python)
@@ -549,7 +549,7 @@ project-includes = ["src", "tests"]
 project-excludes = ["**/migrations/**"]
 ```
 
-### 5.3 Module Nix héritable (`nix/parts/10-python.nix`)
+### 5.3 Inheritable Nix Module (`nix/parts/10-python.nix`)
 
 ```nix
 { inputs, ... }:
@@ -606,7 +606,7 @@ project-excludes = ["**/migrations/**"]
 }
 ```
 
-### 5.4 Politique Rego pour `pyproject.toml` (`policy/python.rego`)
+### 5.4 Rego Policy for `pyproject.toml` (`policy/python.rego`)
 
 ```rego
 package python.pyproject
@@ -637,7 +637,7 @@ deny contains msg if {
 }
 ```
 
-### 5.5 Hook de harnais silencieux en succès (`scripts/verify.d/10-python-lint.sh`)
+### 5.5 Silent-on-Success Harness Hook (`scripts/verify.d/10-python-lint.sh`)
 
 ```bash
 #!/usr/bin/env bash
@@ -666,12 +666,12 @@ run_silent "import-linter" uv run --no-sync lint-imports
 run_silent "skylos" uv run --no-sync skylos src
 ```
 
-### 5.6 Mapping des hooks de vérification (`scripts/verify.d/`)
+### 5.6 Verification Hook Mapping (`scripts/verify.d/`)
 
-| Script | Phase (`verify.sh`) | Responsabilité |
+| Script | Phase (`verify.sh`) | Responsibility |
 | :--- | :--- | :--- |
-| `10-python-lint.sh` | `--lint` | Verrou `uv`, formatage, Ruff `ALL`, `ty`, `mypy --strict`, `deptry`, `complexipy`, `import-linter`, `skylos` |
-| `20-python-unit.sh` | `--unit` | `pytest -q -n auto --beartype-packages=<pkg> --cov --cov-branch --cov-fail-under=90` (hors `-m slow`) |
+| `10-python-lint.sh` | `--lint` | `uv` lockfile, formatting, Ruff `ALL`, `ty`, `mypy --strict`, `deptry`, `complexipy`, `import-linter`, `skylos` |
+| `20-python-unit.sh` | `--unit` | `pytest -q -n auto --beartype-packages=<pkg> --cov --cov-branch --cov-fail-under=90` (excluding `-m slow`) |
 | `30-python-security.sh` | `--security` | `betterleaks`, `opengrep --taint-intrafile --config policy/`, `uv audit --preview-features audit-command`, `trivy fs --scanners vuln --exit-code 1`, `conftest test -p policy/ pyproject.toml` |
-| `40-python-deep.sh` | `--deep` | `pytest -m slow` (profil Hypothesis `ci`), `mutmut run`, `crosshair check`, génération SBOM `trivy fs --format cyclonedx` |
-| `15/25/35-<framework>-*.sh` | Extension enfant | Surcharges propres à `template-django-python` (`manage.py check --deploy`, `pytest-django`, `Pysa`) ou `template-fastapi-python` (`Schemathesis`) sans toucher aux scripts parents |
+| `40-python-deep.sh` | `--deep` | `pytest -m slow` (Hypothesis `ci` profile), `mutmut run`, `crosshair check`, `trivy fs --format cyclonedx` SBOM generation |
+| `15/25/35-<framework>-*.sh` | Child extension | Overrides for `template-django-python` (`manage.py check --deploy`, `pytest-django`, `Pysa`) or `template-fastapi-python` (`Schemathesis`) without changing parent scripts |
